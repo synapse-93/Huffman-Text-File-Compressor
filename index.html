@@ -1,0 +1,2459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Huffman Studio: Lossless Compression &amp; Vector Diagnostics</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2316181a' stroke-width='2'%3E%3Cpath d='M12 3v18M3 12h18'/%3E%3Crect x='7' y='7' width='10' height='10'/%3E%3C/svg%3E">
+<script>
+  (() => {
+    const saved = localStorage.getItem('huf-theme');
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+  })();
+</script>
+<style>
+  :root {
+    --bg: #f5f4f1;
+    --surface: #ffffff;
+    --surface-2: #ecebe6;
+    --surface-3: #e0ded8;
+    --hairline: #c9c7c2;
+    --hairline-soft: #e1dfda;
+
+    --ink: #16181a;
+    --ink-2: #3f4247;
+    --ink-muted: #52555b;
+
+    --cta-bg: #16181a;
+    --cta-ink: #ffffff;
+    --cta-hover: #2d3136;
+
+    --indigo: #3730a3;
+    --indigo-soft: #e0e7ff;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --emerald: #0f766e;
+    --emerald-soft: rgba(15, 118, 110, 0.11);
+    --danger: #b91c1c;
+    --danger-soft: rgba(185, 28, 28, 0.1);
+
+    --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+    --r-sharp: 2px;
+  }
+
+  [data-theme="dark"] {
+    --bg: #121316;
+    --surface: #191b1f;
+    --surface-2: #22252b;
+    --surface-3: #2e323b;
+    --hairline: #363a44;
+    --hairline-soft: #262932;
+
+    --ink: #f2f1ec;
+    --ink-2: #c9cbd1;
+    --ink-muted: #a2a6b0;
+
+    --cta-bg: #f2f1ec;
+    --cta-ink: #121316;
+    --cta-hover: #dcdad2;
+
+    --indigo: #818cf8;
+    --indigo-soft: rgba(129, 140, 248, 0.18);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.18);
+    --emerald: #34d399;
+    --emerald-soft: rgba(52, 211, 153, 0.15);
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.15);
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  ::selection { background: var(--indigo-soft); color: var(--ink); }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    line-height: 1.45;
+    display: flex;
+    flex-direction: column;
+  }
+
+  :focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--surface-2); }
+  ::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: var(--r-sharp); }
+
+  /* ---------- Top Specimen Bar ---------- */
+  .topbar {
+    height: 48px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--hairline);
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: none;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink);
+    flex: none;
+  }
+  .brand-title {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .engine-status {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 3px 9px;
+    border: 1px solid var(--hairline);
+    background: var(--surface-2);
+    color: var(--ink-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .engine-status.ok { border-color: var(--emerald); color: var(--emerald); background: var(--emerald-soft); }
+  .engine-status.bad { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+  .status-dot { width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sample-strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: var(--r-sharp);
+    border: 1px solid var(--hairline);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 90ms ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--ink-muted); }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--cta-bg);
+    color: var(--cta-ink);
+    border-color: var(--cta-bg);
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--cta-hover); border-color: var(--cta-hover); }
+  .btn-active {
+    background: var(--indigo-soft);
+    border-color: var(--indigo);
+    color: var(--indigo);
+  }
+  .btn-mono {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 5px 10px;
+  }
+
+  /* ---------- Command & Telemetry Strip ---------- */
+  .command-band {
+    background: var(--surface);
+    border-bottom: 1px solid var(--hairline);
+    display: grid;
+    grid-template-columns: minmax(420px, 1.15fr) minmax(380px, 0.85fr);
+    flex: none;
+  }
+  .intake-zone {
+    padding: 12px 18px;
+    border-right: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--bg);
+    transition: background-color 120ms ease;
+  }
+  .intake-zone.drag {
+    background: var(--indigo-soft);
+  }
+  .intake-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+  }
+  .intake-title {
+    font-weight: 600;
+    font-size: 13.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .intake-sub {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .intake-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .hidden-input { display: none; }
+
+  .telemetry-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--surface);
+  }
+  .t-cell {
+    padding: 10px 12px;
+    border-right: 1px solid var(--hairline-soft);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+  .t-cell:last-child { border-right: none; }
+  .t-k {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .t-v {
+    font-family: var(--mono);
+    font-size: 15.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+    white-space: nowrap;
+  }
+  .t-v.indigo { color: var(--indigo); }
+  .t-v.emerald { color: var(--emerald); }
+
+  /* ---------- Tab Bar & Status Banner ---------- */
+  .tab-bar {
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--hairline);
+    padding: 0 18px;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 42px;
+    flex: none;
+    flex-wrap: wrap;
+  }
+  .tabs {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+  }
+  .tab-indicator {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background: var(--indigo);
+    pointer-events: none;
+    transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), width 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .tab-btn {
+    border: none;
+    border-right: 1px solid var(--hairline-soft);
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--ink-muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 10px 16px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .tab-btn:first-child { border-left: 1px solid var(--hairline-soft); }
+  .tab-btn:hover { color: var(--ink); background: var(--surface); }
+  .tab-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .action-feedback {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 0;
+    flex-wrap: wrap;
+  }
+  .feedback-msg {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .feedback-msg.ok { color: var(--emerald); }
+  .feedback-msg.err { color: var(--danger); }
+  .progress-pill {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid var(--indigo);
+    background: var(--indigo-soft);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--indigo);
+  }
+  .progress-pill.show { display: inline-flex; }
+
+  /* ---------- Main Single-Screen Tabbed Stage ---------- */
+  .stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--bg);
+  }
+  .tab-panel {
+    display: none;
+    flex: 1;
+    min-height: 0;
+  }
+  .tab-panel.active {
+    display: flex;
+    flex-direction: column;
+    animation: panel-enter 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes panel-enter {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Swiss Plate with corner registration crosshairs */
+  .plate {
+    position: relative;
+    background: var(--surface);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    transition: background-color 200ms ease, border-color 200ms ease;
+  }
+  .plate-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--hairline-soft);
+    flex-wrap: wrap;
+  }
+  .plate-id {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .plate-meta {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .crosshair {
+    position: absolute;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1;
+    color: var(--hairline);
+    pointer-events: none;
+    user-select: none;
+    transition: color 240ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .plate.snap .crosshair {
+    color: var(--indigo);
+    transform: scale(1.25);
+  }
+  .ch-tl { top: 4px; left: 5px; }
+  .ch-tr { top: 4px; right: 5px; }
+  .ch-bl { bottom: 4px; left: 5px; }
+  .ch-br { bottom: 4px; right: 5px; }
+
+  /* Tab 1: Overview & Tree (fits 100vh on desktop without vertical scrolling) */
+  .overview-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 410px minmax(0, 1fr);
+    min-height: 540px;
+  }
+  .left-plates {
+    border-right: 1px solid var(--hairline);
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+  }
+  .left-plates .plate:first-child {
+    border-bottom: 1px solid var(--hairline);
+  }
+  .tree-plate {
+    flex: 1;
+    min-height: 0;
+  }
+  .tree-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .input-box {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 6px 10px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-sharp);
+    background: var(--bg);
+    color: var(--ink);
+    width: 210px;
+    max-width: 100%;
+  }
+  .input-box::placeholder { color: var(--ink-muted); }
+
+  .tree-canvas {
+    position: relative;
+    flex: 1;
+    min-height: 290px;
+    border: 1px solid var(--hairline);
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .tree-canvas svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    user-select: none;
+  }
+  .tree-canvas svg:active { cursor: grabbing; }
+  .tree-tooltip {
+    position: absolute;
+    pointer-events: none;
+    z-index: 20;
+    background: var(--ink);
+    color: var(--surface);
+    padding: 8px 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.45;
+    opacity: 0;
+    transition: opacity 90ms ease;
+    white-space: nowrap;
+  }
+  .tree-tooltip.show { opacity: 1; }
+  .tree-inspector {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--hairline-soft);
+    background: var(--bg);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  /* Live Bitstream Tracer Bar */
+  .bit-tracer {
+    margin-top: 6px;
+    padding: 7px 10px;
+    border: 1px solid var(--hairline-soft);
+    background: var(--surface-2);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .bit-tracer label {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .bit-stream-out {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 140px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .bit-token {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    font-size: 12px;
+    animation: token-pop 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .bit-token .ch { color: var(--ink); font-weight: 600; }
+  .bit-token .bits-0 { color: var(--amber); font-weight: 600; }
+  .bit-token .bits-1 { color: var(--indigo); font-weight: 600; }
+  @keyframes token-pop {
+    from { opacity: 0; transform: translateY(3px) scale(0.95); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* SVG Vector Motion Primitives */
+  .svg-bar-x {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: bar-grow-x 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .svg-bar-y {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: bar-grow-y 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .svg-node-enter {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: node-arrive 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .svg-node-hover rect {
+    transition: stroke-width 130ms ease, filter 130ms ease;
+  }
+  .svg-node-hover:hover rect {
+    stroke-width: 2.2;
+  }
+  @keyframes bar-grow-x {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  @keyframes bar-grow-y {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+  }
+  @keyframes node-arrive {
+    from { opacity: 0; transform: scale(0.88); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* Idle Specimen Guide inside Tree Stage */
+  .idle-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid var(--hairline);
+    background: var(--bg);
+  }
+  .format-matrix {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border: 1px solid var(--hairline);
+    background: var(--surface);
+  }
+  .format-cell {
+    padding: 12px 14px;
+    border-right: 1px solid var(--hairline-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .format-cell:last-child { border-right: none; }
+  .format-cell strong { font-size: 13px; }
+  .format-exts { font-family: var(--mono); font-size: 12px; color: var(--indigo); }
+  .format-desc { font-size: 12px; color: var(--ink-muted); margin: 0; }
+
+  /* Tab 2: Frequency & Code Table */
+  .freq-grid {
+    flex: 1;
+    display: grid;
+    grid-template-rows: 260px minmax(260px, 1fr);
+    min-height: 540px;
+  }
+  .freq-grid .plate:first-child {
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .table-scroll {
+    flex: 1;
+    min-height: 220px;
+    max-height: calc(100vh - 460px);
+    overflow: auto;
+    padding: 8px 12px;
+    border: 1px solid var(--hairline);
+    background: var(--bg);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  thead th {
+    position: sticky;
+    top: -8px;
+    background: var(--surface-2);
+    color: var(--ink-2);
+    text-align: left;
+    padding: 9px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--hairline);
+    z-index: 2;
+  }
+  tbody td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--hairline-soft);
+    vertical-align: middle;
+  }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--surface); }
+  .code-chip {
+    display: inline-block;
+    padding: 2px 7px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    color: var(--indigo);
+    font-weight: 600;
+  }
+  .bar-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 110px;
+  }
+  .bar-track {
+    flex: 1;
+    height: 6px;
+    background: var(--surface-3);
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; background: var(--indigo); }
+
+  /* Tab 3: Asset & Folder Inspector */
+  .inspector-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 400px minmax(0, 1fr);
+    min-height: 540px;
+  }
+  .inspector-grid .plate:first-child {
+    border-right: 1px solid var(--hairline);
+  }
+  .asset-preview-box {
+    border: 1px solid var(--hairline);
+    background: var(--bg);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+  }
+  .thumb-frame {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--hairline-soft);
+    background: var(--surface);
+  }
+  .preview-thumb {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    border: 1px solid var(--hairline-soft);
+    background: var(--bg);
+    flex: none;
+  }
+  .code-snippet {
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--hairline-soft);
+    background: var(--surface);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    overflow: auto;
+    flex: 1;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .spec-table {
+    border: 1px solid var(--hairline-soft);
+    background: var(--surface);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .spec-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .spec-k { color: var(--ink-muted); }
+
+  .svg-frame { width: 100%; display: block; overflow: visible; }
+  .plate-caption { margin: 8px 0 0; font-size: 12px; color: var(--ink-muted); }
+
+  /* Full-screen Drop Overlay */
+  .drop-curtain {
+    position: fixed;
+    inset: 0;
+    background: var(--indigo-soft);
+    border: 3px dashed var(--indigo);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .drop-curtain.show { display: flex; }
+  .drop-curtain-card {
+    background: var(--surface);
+    border: 1px solid var(--ink);
+    padding: 18px 26px;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  /* Responsive Breakpoints */
+  @media (max-width: 1080px) {
+    .command-band { grid-template-columns: minmax(0, 1fr); }
+    .intake-zone { border-right: none; border-bottom: 1px solid var(--hairline); min-width: 0; }
+    .overview-grid, .inspector-grid { grid-template-columns: minmax(0, 1fr); }
+    .left-plates { border-right: none; border-bottom: 1px solid var(--hairline); grid-template-rows: auto auto; }
+    .inspector-grid .plate:first-child { border-right: none; border-bottom: 1px solid var(--hairline); }
+    .format-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .table-scroll { max-height: 360px; }
+  }
+  @media (max-width: 720px) {
+    .sample-strip, .engine-status { display: none; }
+    .intake-zone { flex-direction: column; align-items: stretch; }
+    .intake-info { width: 100%; max-width: 100%; flex: none; }
+    .intake-title, .intake-sub { white-space: normal; overflow-wrap: anywhere; }
+    .telemetry-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .t-cell { border-bottom: 1px solid var(--hairline-soft); }
+    .format-matrix { grid-template-columns: 1fr; }
+    .format-cell { border-right: none; border-bottom: 1px solid var(--hairline-soft); }
+    .tab-btn { padding: 10px 11px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="drop-curtain" id="dropCurtain">
+  <div class="drop-curtain-card">Drop to Compress or Restore (.huf auto-detected)</div>
+</div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 2v20M2 12h20"/>
+        <rect x="6" y="6" width="12" height="12"/>
+      </svg>
+    </div>
+    <span class="brand-title">Huffman Studio</span>
+    <span id="statusPill" class="engine-status">
+      <span class="status-dot"></span>
+      <span id="statusText">Checking C core…</span>
+    </span>
+  </div>
+
+  <div class="topbar-actions">
+    <div class="sample-strip">
+      <button type="button" class="btn btn-mono" id="samplePyBtn">Sample .py</button>
+      <button type="button" class="btn btn-mono" id="samplePdfBtn">Sample .pdf</button>
+      <button type="button" class="btn btn-mono" id="sampleBmpBtn">Sample .bmp</button>
+      <button type="button" class="btn btn-mono" id="sampleFolderBtn">Sample Folder</button>
+    </div>
+    <button type="button" class="btn btn-mono" id="themeToggleBtn" aria-label="Toggle color theme">Dark Mode</button>
+  </div>
+</header>
+
+<section class="command-band" aria-label="File intake and live telemetry">
+  <div class="intake-zone" id="dropZone">
+    <div class="intake-info">
+      <div class="intake-title" id="intakeTitle">Drop any file, document, image, code, folder, or .huf archive</div>
+      <div class="intake-sub" id="intakeSub">.pdf .docx .pptx .png .jpg .bmp .py .c .cpp .js &amp; folders</div>
+    </div>
+    <div class="intake-controls">
+      <button type="button" class="btn" id="pickFileBtn">Select File</button>
+      <button type="button" class="btn" id="pickFolderBtn">Select Folder</button>
+      <button type="button" class="btn" id="pickHufBtn">Restore .huf</button>
+      <button type="button" class="btn btn-primary" id="runActionBtn" disabled>Run</button>
+      <button type="button" class="btn btn-mono" id="clearBtn" style="display:none;">Clear</button>
+    </div>
+    <input type="file" id="fileInput" class="hidden-input" />
+    <input type="file" id="folderInput" class="hidden-input" webkitdirectory directory multiple />
+    <input type="file" id="hufInput" class="hidden-input" accept=".huf" />
+  </div>
+
+  <div class="telemetry-strip">
+    <div class="t-cell"><div class="t-k">ORIGINAL</div><div class="t-v" id="mOrig">-</div></div>
+    <div class="t-cell"><div class="t-k">PAYLOAD</div><div class="t-v indigo" id="mPayload">-</div></div>
+    <div class="t-cell"><div class="t-k">.HUF TOTAL</div><div class="t-v" id="mTotal">-</div></div>
+    <div class="t-cell"><div class="t-k">SAVING</div><div class="t-v emerald" id="mSaving">-</div></div>
+    <div class="t-cell"><div class="t-k">AVG / H(X)</div><div class="t-v" id="mEntropy">-</div></div>
+  </div>
+</section>
+
+<nav class="tab-bar" aria-label="Studio workspace views">
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab-btn active" id="tabOverview" role="tab" aria-selected="true">01 · Tree &amp; Overview</button>
+    <button type="button" class="tab-btn" id="tabFreq" role="tab" aria-selected="false">02 · Frequency &amp; Codes</button>
+    <button type="button" class="tab-btn" id="tabInspector" role="tab" aria-selected="false">03 · File / Folder Details</button>
+    <div class="tab-indicator" id="tabIndicator" aria-hidden="true"></div>
+  </div>
+
+  <div class="action-feedback">
+    <span class="progress-pill" id="progressPill"><span id="progressText">Running C encoder…</span></span>
+    <span class="feedback-msg" id="feedbackMsg">Ready · drop a file anywhere or load a sample</span>
+    <a class="btn btn-primary" id="downloadActionBtn" style="display:none;" download>Save Output</a>
+  </div>
+</nav>
+
+<main class="stage">
+  <!-- TAB 01: OVERVIEW & TREE -->
+  <section class="tab-panel active" id="panelOverview" role="tabpanel">
+    <div class="overview-grid">
+      <div class="left-plates">
+        <div class="plate">
+          <span class="crosshair ch-tl">+</span><span class="crosshair ch-tr">+</span>
+          <span class="crosshair ch-bl">+</span><span class="crosshair ch-br">+</span>
+          <div class="plate-head">
+            <span class="plate-id">Plate 01 · Storage &amp; Overhead</span>
+            <span class="plate-meta" id="sizePlateMeta">Bytes</span>
+          </div>
+          <svg id="sizeDiagramSvg" class="svg-frame" viewBox="0 0 380 148" role="img" aria-label="Storage and overhead vector diagram"></svg>
+          <p class="plate-caption" id="sizeDiagramCaption">Waiting for compression run.</p>
+        </div>
+
+        <div class="plate">
+          <span class="crosshair ch-tl">+</span><span class="crosshair ch-tr">+</span>
+          <span class="crosshair ch-bl">+</span><span class="crosshair ch-br">+</span>
+          <div class="plate-head">
+            <span class="plate-id">Plate 02 · Shannon Entropy Scale</span>
+            <span class="plate-meta">0 to 8 b/B</span>
+          </div>
+          <svg id="entropyDiagramSvg" class="svg-frame" viewBox="0 0 380 148" role="img" aria-label="Shannon entropy versus Huffman average bits per byte"></svg>
+          <p class="plate-caption" id="entropyDiagramCaption">Theoretical limit vs. achieved Huffman average.</p>
+        </div>
+      </div>
+
+      <div class="plate tree-plate">
+        <span class="crosshair ch-tl">+</span><span class="crosshair ch-tr">+</span>
+        <span class="crosshair ch-bl">+</span><span class="crosshair ch-br">+</span>
+        <div class="plate-head">
+          <span class="plate-id">Plate 03 · Huffman Prefix Tree (SVG)</span>
+          <span class="plate-meta" id="treeMeta">Idle pipeline</span>
+        </div>
+
+        <!-- Idle State inside Plate 03 -->
+        <div class="idle-stage" id="idleStage">
+          <div>
+            <div style="font-weight:600; font-size:14px; margin-bottom:6px;">C99 Lossless Huffman Pipeline</div>
+            <svg id="pipelineSvg" class="svg-frame" viewBox="0 0 780 156" role="img" aria-label="Huffman coding four-stage pipeline diagram"></svg>
+          </div>
+
+          <div class="format-matrix">
+            <div class="format-cell">
+              <strong>Documents</strong>
+              <span class="format-exts">.pdf .docx .pptx .xlsx</span>
+              <p class="format-desc">Bit-exact file recovery with page, slide, and XML part inspection.</p>
+            </div>
+            <div class="format-cell">
+              <strong>Source Code</strong>
+              <span class="format-exts">.py .c .cpp .js .ts .json</span>
+              <p class="format-desc">High symbol repetition yields strong lossless ratios.</p>
+            </div>
+            <div class="format-cell">
+              <strong>Images</strong>
+              <span class="format-exts">.png .jpg .bmp .webp .svg</span>
+              <p class="format-desc">Exact byte restoration plus live image dimension preview.</p>
+            </div>
+            <div class="format-cell">
+              <strong>Folders</strong>
+              <span class="format-exts">HUFDIR1 to .huf to .zip</span>
+              <p class="format-desc">Zero-padding directory bundle unpacked cleanly on restore.</p>
+            </div>
+          </div>
+
+          <div class="ctrl-group">
+            <button type="button" class="btn btn-primary" id="idleStartPyBtn">Try Sample .py</button>
+            <button type="button" class="btn" id="idleStartPdfBtn">Try Sample .pdf</button>
+            <button type="button" class="btn" id="idleStartBmpBtn">Try Sample .bmp</button>
+            <button type="button" class="btn" id="idleStartFolderBtn">Try Sample Folder</button>
+          </div>
+        </div>
+
+        <!-- Active Interactive Tree Stage -->
+        <div id="activeTreeStage" style="display:none; flex-direction:column; flex:1; min-height:0;">
+          <div class="tree-toolbar">
+            <div class="ctrl-group">
+              <button type="button" class="btn btn-mono btn-active" id="layoutLRBtn">Left to Right</button>
+              <button type="button" class="btn btn-mono" id="layoutTDBtn">Top to Down</button>
+              <input type="text" class="input-box" id="treeSearchInput" placeholder="Find ('e', SPC, 0x0A)" aria-label="Find symbol in Huffman tree">
+            </div>
+            <div class="ctrl-group">
+              <button type="button" class="btn btn-mono" id="zoomOutBtn">Zoom Out</button>
+              <button type="button" class="btn btn-mono" id="zoomInBtn">Zoom In</button>
+              <button type="button" class="btn btn-mono" id="fitTreeBtn">Fit</button>
+              <button type="button" class="btn btn-mono" id="exportTreeSvgBtn">Export SVG</button>
+            </div>
+          </div>
+
+          <div class="tree-canvas" id="treeCanvas">
+            <svg id="treeSvg" role="img" aria-label="Interactive Huffman prefix tree diagram"></svg>
+            <div class="tree-tooltip" id="treeTooltip"></div>
+          </div>
+
+          <div class="tree-inspector" id="treeInspector">
+            <span>Click any node or code table row to trace its 0/1 root-to-leaf path.</span>
+            <span><strong>0</strong> = Left (amber) · <strong>1</strong> = Right (indigo)</span>
+          </div>
+
+          <div class="bit-tracer" id="bitTracer">
+            <label for="liveTraceInput">LIVE BITSTREAM</label>
+            <input type="text" class="input-box" id="liveTraceInput" placeholder="Type chars to encode…" aria-label="Live Huffman bitstream tracer" style="width:170px;">
+            <div class="bit-stream-out" id="bitStreamOut">Type characters present in this file to watch live 0/1 prefix encoding &amp; tree tracing.</div>
+            <span class="plate-meta" id="bitTraceStats">0 bits</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 02: FREQUENCY & CODE TABLE -->
+  <section class="tab-panel" id="panelFreq" role="tabpanel">
+    <div class="freq-grid">
+      <div class="plate">
+        <span class="crosshair ch-tl">+</span><span class="crosshair ch-tr">+</span>
+        <span class="crosshair ch-bl">+</span><span class="crosshair ch-br">+</span>
+        <div class="plate-head">
+          <span class="plate-id">Plate 04 · Symbol Frequency vs. Assigned Bit Length</span>
+          <span class="plate-meta" id="freqChartMeta">Compress a file to populate</span>
+        </div>
+        <svg id="freqDiagramSvg" class="svg-frame" viewBox="0 0 1120 195" role="img" aria-label="Symbol frequency and code length vector chart"></svg>
+      </div>
+
+      <div class="plate" style="min-height:0;">
+        <span class="crosshair ch-tl">+</span><span class="crosshair ch-tr">+</span>
+        <span class="crosshair ch-bl">+</span><span class="crosshair ch-br">+</span>
+        <div class="plate-head">
+          <span class="plate-id">Huffman Prefix Code Table</span>
+          <div class="ctrl-group">
+            <input type="text" class="input-box" id="tableFilterInput" placeholder="Filter symbol, hex, code…" aria-label="Filter Huffman code table">
+            <span class="plate-meta" id="codeTableMeta">0 symbols</span>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>ASCII / Hex</th>
+                <th>Frequency</th>
+                <th>Share</th>
+                <th>Prefix Code</th>
+                <th>Bits</th>
+              </tr>
+            </thead>
+            <tbody id="codeTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 03: ASSET / FOLDER INSPECTOR -->
+  <section class="tab-panel" id="panelInspector" role="tabpanel">
+    <div class="inspector-grid">
+      <div class="plate">
+        <span class="crosshair ch-tl">+</span><span class="crosshair ch-tr">+</span>
+        <span class="crosshair ch-bl">+</span><span class="crosshair ch-br">+</span>
+        <div class="plate-head">
+          <span class="plate-id">Asset Preview &amp; Metadata</span>
+          <span class="plate-meta" id="assetKindMeta">No active item</span>
+        </div>
+        <div class="asset-preview-box">
+          <div class="thumb-frame" id="assetThumbFrame" style="display:none;">
+            <div id="assetThumbSlot"></div>
+            <div>
+              <div style="font-weight:600;" id="assetThumbTitle">Image</div>
+              <div style="font-family:var(--mono);font-size:12px;color:var(--ink-muted);" id="assetThumbDims">-</div>
+            </div>
+          </div>
+          <div class="spec-table" id="assetSpecs">
+            <div class="spec-row"><span class="spec-k">Server Runtime</span><span>Node.js + Express</span></div>
+            <div class="spec-row"><span class="spec-k">Encoder Core</span><span>C99 Min-Heap (O(1) LUT)</span></div>
+            <div class="spec-row"><span class="spec-k">Archive Format</span><span>0xABCD1234 (.huf)</span></div>
+            <div class="spec-row"><span class="spec-k">Folder Container</span><span>HUFDIR1 (0-pad)</span></div>
+          </div>
+          <pre class="code-snippet" id="assetCodeSnippet">Select or drop any file (.pdf, .docx, .pptx, image, .py, .c, .cpp, .js) or folder to inspect its contents and compression structure.</pre>
+        </div>
+      </div>
+
+      <div class="plate" style="min-height:0;">
+        <span class="crosshair ch-tl">+</span><span class="crosshair ch-tr">+</span>
+        <span class="crosshair ch-bl">+</span><span class="crosshair ch-br">+</span>
+        <div class="plate-head">
+          <span class="plate-id">Plate 05 · Folder Composition &amp; Restored Manifest</span>
+          <span class="plate-meta" id="folderMeta">Single file or idle</span>
+        </div>
+        <svg id="folderDiagramSvg" class="svg-frame" viewBox="0 0 760 66" role="img" aria-label="Folder composition vector diagram"></svg>
+        <div class="table-scroll" style="margin-top:12px;">
+          <table>
+            <thead>
+              <tr><th>Relative Path</th><th>Size</th><th>Share</th></tr>
+            </thead>
+            <tbody id="folderTableBody">
+              <tr><td colspan="3" style="color:var(--ink-muted);">No folder manifest loaded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const $ = (id) => document.getElementById(id);
+
+  function getTokens() {
+    const cs = getComputedStyle(document.documentElement);
+    const get = (v, fb) => cs.getPropertyValue(v).trim() || fb;
+    return {
+      bg: get('--bg', '#f5f4f1'),
+      surface: get('--surface', '#ffffff'),
+      surface2: get('--surface-2', '#ecebe6'),
+      surface3: get('--surface-3', '#e0ded8'),
+      hairline: get('--hairline', '#c9c7c2'),
+      hairlineSoft: get('--hairline-soft', '#e1dfda'),
+      ink: get('--ink', '#16181a'),
+      ink2: get('--ink-2', '#3f4247'),
+      inkMuted: get('--ink-muted', '#52555b'),
+      ctaBg: get('--cta-bg', '#16181a'),
+      ctaInk: get('--cta-ink', '#ffffff'),
+      indigo: get('--indigo', '#3730a3'),
+      indigoSoft: get('--indigo-soft', '#e0e7ff'),
+      amber: get('--amber', '#b45309'),
+      amberSoft: get('--amber-soft', '#fef3c7'),
+      emerald: get('--emerald', '#0f766e'),
+      sans: get('--sans', 'system-ui, sans-serif'),
+      mono: get('--mono', 'monospace'),
+    };
+  }
+
+  function escapeHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = String(str ?? '');
+    return d.innerHTML;
+  }
+
+  function svgEl(tag, attrs = {}, text = null) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== null && v !== undefined) el.setAttribute(k, String(v));
+    }
+    if (text !== null) el.textContent = text;
+    return el;
+  }
+
+  function formatBytes(n) {
+    if (n === undefined || n === null || Number.isNaN(n)) return '-';
+    if (n < 1024) return `${n.toLocaleString()} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function triggerDownloadUrl(url, filename) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function setFeedback(text, kind = '') {
+    const el = $('feedbackMsg');
+    el.textContent = text;
+    el.className = `feedback-msg ${kind}`.trim();
+  }
+
+  function setDownloadButton(url, filename, label) {
+    const btn = $('downloadActionBtn');
+    if (!url) {
+      btn.style.display = 'none';
+      btn.removeAttribute('href');
+      return;
+    }
+    btn.href = url;
+    btn.download = filename;
+    btn.textContent = label;
+    btn.style.display = 'inline-flex';
+  }
+
+  // ---------- Motion Helpers ----------
+  const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let telemetryAnimRaf = null;
+
+  function triggerPlateSnap() {
+    if (prefersReducedMotion()) return;
+    document.querySelectorAll('#panelOverview .plate').forEach((plate, idx) => {
+      plate.classList.remove('snap');
+      setTimeout(() => {
+        plate.classList.add('snap');
+        setTimeout(() => plate.classList.remove('snap'), 320);
+      }, idx * 45);
+    });
+  }
+
+  // ---------- Theme Switcher ----------
+  function syncThemeLabel() {
+    const cur = document.documentElement.getAttribute('data-theme') || 'light';
+    $('themeToggleBtn').textContent = cur === 'dark' ? 'Light Mode' : 'Dark Mode';
+  }
+  $('themeToggleBtn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('huf-theme', next);
+    syncThemeLabel();
+    renderPipelineDiagram();
+    if (currentStats) renderAllStats(currentStats, { animate: false });
+  });
+  syncThemeLabel();
+
+  // ---------- Workspace Tabs ----------
+  const tabPairs = [
+    ['tabOverview', 'panelOverview'],
+    ['tabFreq', 'panelFreq'],
+    ['tabInspector', 'panelInspector'],
+  ];
+  function syncTabIndicator(activeId) {
+    const btn = $(activeId || 'tabOverview');
+    const ind = $('tabIndicator');
+    if (!btn || !ind) return;
+    ind.style.width = `${btn.offsetWidth}px`;
+    ind.style.transform = `translateX(${btn.offsetLeft}px)`;
+  }
+  function activateTab(tabId) {
+    tabPairs.forEach(([tId, pId]) => {
+      const on = tId === tabId;
+      $(tId).classList.toggle('active', on);
+      $(tId).setAttribute('aria-selected', String(on));
+      $(pId).classList.toggle('active', on);
+    });
+    syncTabIndicator(tabId);
+    if (tabId === 'panelOverview' || tabId === 'tabOverview') {
+      if (currentTreeState) requestAnimationFrame(() => currentTreeState.fitView());
+    }
+  }
+  tabPairs.forEach(([tId]) => $(tId).addEventListener('click', () => activateTab(tId)));
+  requestAnimationFrame(() => syncTabIndicator('tabOverview'));
+
+  // ---------- Health Check ----------
+  async function checkHealth() {
+    const pill = $('statusPill');
+    const txt = $('statusText');
+    try {
+      const res = await fetch('/api/health');
+      const data = await res.json();
+      if (data.executableFound) {
+        pill.className = 'engine-status ok';
+        txt.textContent = 'C99 Ready';
+      } else {
+        pill.className = 'engine-status bad';
+        txt.textContent = 'Engine Missing';
+      }
+    } catch {
+      pill.className = 'engine-status bad';
+      txt.textContent = 'Server Offline';
+    }
+  }
+  checkHealth();
+
+  // ---------- Pipeline SVG (Idle State) ----------
+  function renderPipelineDiagram() {
+    const svg = $('pipelineSvg');
+    if (!svg) return;
+    svg.innerHTML = '';
+    const t = getTokens();
+    const boxes = [
+      { x: 6, title: '01 · Byte Scan', sub: 'PDF, DOCX, PPTX, Img, Code', tag: '0..255', color: t.ink2 },
+      { x: 202, title: '02 · Min-Heap', sub: 'Merge lowest frequencies', tag: 'Tree', color: t.amber },
+      { x: 398, title: '03 · Prefix Bits', sub: '0 = Left · 1 = Right', tag: 'Code', color: t.indigo },
+      { x: 594, title: '04 · .huf Stream', sub: 'Bit-packed + exact restore', tag: 'Lossless', color: t.emerald },
+    ];
+    boxes.forEach((b, i) => {
+      const cardG = svgEl('g', { class: prefersReducedMotion() ? '' : 'svg-node-enter', style: prefersReducedMotion() ? '' : `animation-delay:${i * 55}ms;` });
+      cardG.appendChild(svgEl('rect', { x: b.x, y: 14, width: 174, height: 124, fill: t.surface, stroke: t.hairline, 'stroke-width': 1 }));
+      cardG.appendChild(svgEl('rect', { x: b.x + 12, y: 26, width: 68, height: 22, fill: t.surface2, stroke: t.hairlineSoft }));
+      cardG.appendChild(svgEl('text', { x: b.x + 46, y: 41, 'text-anchor': 'middle', fill: b.color, 'font-family': t.mono, 'font-size': 11, 'font-weight': 600 }, b.tag));
+      cardG.appendChild(svgEl('text', { x: b.x + 12, y: 74, fill: t.ink, 'font-family': t.sans, 'font-size': 13, 'font-weight': 600 }, b.title));
+      cardG.appendChild(svgEl('text', { x: b.x + 12, y: 95, fill: t.inkMuted, 'font-family': t.sans, 'font-size': 11.5 }, b.sub));
+      cardG.appendChild(svgEl('line', { x1: b.x + 12, y1: 116, x2: b.x + 162, y2: 116, stroke: b.color, 'stroke-width': 2 }));
+      svg.appendChild(cardG);
+      if (i < boxes.length - 1) {
+        const ax1 = b.x + 174;
+        const ax2 = b.x + 196;
+        svg.appendChild(svgEl('line', { x1: ax1, y1: 76, x2: ax2, y2: 76, stroke: t.hairline, 'stroke-width': 1.5 }));
+        svg.appendChild(svgEl('polyline', { points: `${ax2 - 5},71 ${ax2},76 ${ax2 - 5},81`, fill: 'none', stroke: t.hairline, 'stroke-width': 1.5 }));
+      }
+    });
+    if (!prefersReducedMotion()) {
+      const bus = svgEl('path', { id: 'pipelineBusPath', d: 'M 93 116 L 681 116', fill: 'none', stroke: 'none' });
+      svg.appendChild(bus);
+      const tracer = svgEl('rect', { width: 8, height: 8, x: -4, y: -4, fill: t.indigo });
+      const anim = svgEl('animateMotion', { dur: '3.2s', repeatCount: 'indefinite', calcMode: 'linear' });
+      const mpath = svgEl('mpath');
+      mpath.setAttribute('href', '#pipelineBusPath');
+      anim.appendChild(mpath);
+      tracer.appendChild(anim);
+      svg.appendChild(tracer);
+    }
+  }
+  renderPipelineDiagram();
+
+  // ---------- Unified Smart Selection State ----------
+  // pending = { mode: 'compress-file', file } | { mode: 'compress-folder', folderName, items, emptyDirs, totalBytes } | { mode: 'decompress', file }
+  let pending = null;
+  let previewBlobUrl = null;
+  let currentStats = null;
+  let currentTreeState = null;
+  let treeOrientation = 'LR';
+
+  const IMAGE_RE = /\.(png|jpe?g|webp|bmp|gif|svg|ico)$/i;
+  const DOC_RE = /\.(pdf|docx|pptx|xlsx|doc|ppt|xls|odt|odp|rtf)$/i;
+  const CODE_RE = /\.(py|c|h|cpp|hpp|cc|js|mjs|cjs|ts|tsx|jsx|html|css|json|xml|yaml|yml|sql|sh|rs|go|java|rb|php|md|txt|csv|log|ini|toml)$/i;
+
+  function resetPreviewTab() {
+    if (previewBlobUrl) {
+      URL.revokeObjectURL(previewBlobUrl);
+      previewBlobUrl = null;
+    }
+    $('assetThumbFrame').style.display = 'none';
+    $('assetThumbSlot').innerHTML = '';
+  }
+
+  function updateAssetInspectorPending(sel) {
+    resetPreviewTab();
+    if (!sel) {
+      $('assetKindMeta').textContent = 'No active item';
+      $('assetCodeSnippet').textContent = 'Select or drop any file (.pdf, .docx, .pptx, image, .py, .c, .cpp, .js) or folder to inspect its contents and compression structure.';
+      return;
+    }
+    if (sel.mode === 'compress-file') {
+      const f = sel.file;
+      if (IMAGE_RE.test(f.name) || (f.type && f.type.startsWith('image/'))) {
+        $('assetKindMeta').textContent = 'Image Asset';
+        previewBlobUrl = URL.createObjectURL(f);
+        const img = document.createElement('img');
+        img.className = 'preview-thumb';
+        img.alt = f.name;
+        img.src = previewBlobUrl;
+        $('assetThumbSlot').appendChild(img);
+        $('assetThumbTitle').textContent = f.name;
+        $('assetThumbDims').textContent = 'Reading dimensions…';
+        img.onload = () => { $('assetThumbDims').textContent = `${img.naturalWidth} × ${img.naturalHeight} px · ${formatBytes(f.size)}`; };
+        img.onerror = () => { $('assetThumbDims').textContent = formatBytes(f.size); };
+        $('assetThumbFrame').style.display = 'flex';
+        $('assetCodeSnippet').textContent = `Binary image file ready for exact bit-for-bit Huffman encoding.\nFile: ${f.name}\nSize: ${f.size.toLocaleString()} bytes`;
+      } else if (CODE_RE.test(f.name) || (f.type && f.type.startsWith('text/'))) {
+        $('assetKindMeta').textContent = 'Source Code / Text';
+        const reader = new FileReader();
+        reader.onload = () => {
+          const lines = String(reader.result || '').split(/\r?\n/).slice(0, 18);
+          $('assetCodeSnippet').textContent = lines.join('\n');
+        };
+        reader.readAsText(f.slice(0, 2400));
+      } else if (DOC_RE.test(f.name)) {
+        $('assetKindMeta').textContent = 'Document Archive';
+        $('assetCodeSnippet').textContent = `Document queued for lossless Huffman compression:\nFile: ${f.name}\nSize: ${f.size.toLocaleString()} bytes\nRun Compress to inspect document structure and Huffman tree.`;
+      } else {
+        $('assetKindMeta').textContent = 'Binary File';
+        $('assetCodeSnippet').textContent = `Binary file queued: ${f.name} (${f.size.toLocaleString()} bytes).`;
+      }
+    } else if (sel.mode === 'compress-folder') {
+      $('assetKindMeta').textContent = `Folder · ${sel.items.length} files`;
+      $('assetCodeSnippet').textContent = sel.items.slice(0, 20).map((it) => `${it.relPath} (${formatBytes(it.file.size)})`).join('\n');
+    } else {
+      $('assetKindMeta').textContent = '.huf Archive';
+      $('assetCodeSnippet').textContent = `Compressed archive queued for exact restoration: ${sel.file.name} (${formatBytes(sel.file.size)}).`;
+    }
+  }
+
+  function setPending(sel) {
+    pending = sel;
+    setDownloadButton(null);
+    updateAssetInspectorPending(sel);
+
+    if (!sel) {
+      $('intakeTitle').textContent = 'Drop any file, document, image, code, folder, or .huf archive';
+      $('intakeSub').textContent = '.pdf .docx .pptx .png .jpg .bmp .py .c .cpp .js & folders';
+      $('runActionBtn').disabled = true;
+      $('runActionBtn').textContent = 'Run';
+      $('clearBtn').style.display = 'none';
+      return;
+    }
+
+    $('clearBtn').style.display = 'inline-flex';
+    $('runActionBtn').disabled = false;
+
+    if (sel.mode === 'compress-file') {
+      $('intakeTitle').textContent = sel.file.name;
+      $('intakeSub').textContent = `Queued for Huffman Compression · ${formatBytes(sel.file.size)}`;
+      $('runActionBtn').textContent = 'Compress';
+    } else if (sel.mode === 'compress-folder') {
+      $('intakeTitle').textContent = `${sel.folderName}/`;
+      $('intakeSub').textContent = `Folder · ${sel.items.length} file${sel.items.length === 1 ? '' : 's'} · ${formatBytes(sel.totalBytes)}`;
+      $('runActionBtn').textContent = 'Compress Folder';
+    } else {
+      $('intakeTitle').textContent = sel.file.name;
+      $('intakeSub').textContent = `Queued for Bit-Exact Restoration · ${formatBytes(sel.file.size)}`;
+      $('runActionBtn').textContent = 'Restore';
+    }
+  }
+
+  function clearAll() {
+    $('fileInput').value = '';
+    $('folderInput').value = '';
+    $('hufInput').value = '';
+    setPending(null);
+    currentStats = null;
+    currentTreeState = null;
+    ['mOrig', 'mPayload', 'mTotal', 'mSaving', 'mEntropy'].forEach((id) => { $(id).textContent = '-'; });
+    $('idleStage').style.display = 'flex';
+    $('activeTreeStage').style.display = 'none';
+    $('treeMeta').textContent = 'Idle pipeline';
+    $('sizeDiagramSvg').innerHTML = '';
+    $('entropyDiagramSvg').innerHTML = '';
+    $('freqDiagramSvg').innerHTML = '';
+    $('folderDiagramSvg').innerHTML = '';
+    $('sizeDiagramCaption').textContent = 'Waiting for compression run.';
+    $('entropyDiagramCaption').textContent = 'Theoretical limit vs. achieved Huffman average.';
+    $('codeTableBody').innerHTML = '';
+    $('codeTableMeta').textContent = '0 symbols';
+    $('folderTableBody').innerHTML = '<tr><td colspan="3" style="color:var(--ink-muted);">No folder manifest loaded yet.</td></tr>';
+    $('folderMeta').textContent = 'Single file or idle';
+    setFeedback('Ready · drop a file anywhere or load a sample');
+  }
+
+  $('pickFileBtn').addEventListener('click', () => $('fileInput').click());
+  $('pickFolderBtn').addEventListener('click', () => $('folderInput').click());
+  $('pickHufBtn').addEventListener('click', () => $('hufInput').click());
+  $('clearBtn').addEventListener('click', clearAll);
+
+  $('fileInput').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (f.name.toLowerCase().endsWith('.huf')) {
+      setPending({ mode: 'decompress', file: f });
+    } else {
+      setPending({ mode: 'compress-file', file: f });
+    }
+  });
+
+  $('hufInput').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (f) setPending({ mode: 'decompress', file: f });
+  });
+
+  $('folderInput').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const firstRel = files[0].webkitRelativePath || files[0].name;
+    const folderName = firstRel.includes('/') ? firstRel.split('/')[0] : 'folder';
+    let totalBytes = 0;
+    const items = files.map((file) => {
+      totalBytes += file.size;
+      return { file, relPath: file.webkitRelativePath || `${folderName}/${file.name}` };
+    });
+    setPending({ mode: 'compress-folder', folderName, items, emptyDirs: [], totalBytes });
+  });
+
+  // ---------- Global Drag & Drop (Auto-detects .huf vs File vs Folder) ----------
+  async function readAllDirectoryEntries(dirReader) {
+    const entries = [];
+    while (true) {
+      const batch = await new Promise((resolve, reject) => dirReader.readEntries(resolve, reject));
+      if (!batch || batch.length === 0) break;
+      entries.push(...batch);
+    }
+    return entries;
+  }
+
+  async function collectDroppedEntry(entry, prefix, items, emptyDirs) {
+    if (entry.isFile) {
+      const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+      items.push({ file, relPath: prefix ? `${prefix}/${entry.name}` : entry.name });
+    } else if (entry.isDirectory) {
+      const dirPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const children = await readAllDirectoryEntries(entry.createReader());
+      if (children.length === 0) emptyDirs.push(dirPath);
+      else for (const child of children) await collectDroppedEntry(child, dirPath, items, emptyDirs);
+    }
+  }
+
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth += 1;
+    $('dropCurtain').classList.add('show');
+    $('dropZone').classList.add('drag');
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+      $('dropCurtain').classList.remove('show');
+      $('dropZone').classList.remove('drag');
+    }
+  });
+  window.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    $('dropCurtain').classList.remove('show');
+    $('dropZone').classList.remove('drag');
+
+    const dtItems = Array.from(e.dataTransfer.items || []);
+    const entries = dtItems
+      .map((it) => (typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null))
+      .filter(Boolean);
+
+    if (entries.length === 1 && entries[0].isFile) {
+      const file = await new Promise((resolve, reject) => entries[0].file(resolve, reject));
+      if (file.name.toLowerCase().endsWith('.huf')) {
+        setPending({ mode: 'decompress', file });
+      } else {
+        setPending({ mode: 'compress-file', file });
+      }
+      return;
+    }
+
+    if (entries.length >= 1) {
+      const items = [];
+      const emptyDirs = [];
+      for (const entry of entries) await collectDroppedEntry(entry, '', items, emptyDirs);
+      const totalBytes = items.reduce((s, it) => s + it.file.size, 0);
+      const folderName = entries.length === 1 && entries[0].isDirectory ? entries[0].name : 'dropped_bundle';
+      setPending({ mode: 'compress-folder', folderName, items, emptyDirs, totalBytes });
+      return;
+    }
+
+    const files = Array.from(e.dataTransfer.files || []);
+    if (files.length === 1) {
+      const f = files[0];
+      setPending(f.name.toLowerCase().endsWith('.huf') ? { mode: 'decompress', file: f } : { mode: 'compress-file', file: f });
+    } else if (files.length > 1) {
+      const totalBytes = files.reduce((s, f) => s + f.size, 0);
+      const items = files.map((file) => ({ file, relPath: `bundle/${file.name}` }));
+      setPending({ mode: 'compress-folder', folderName: 'bundle', items, emptyDirs: [], totalBytes });
+    }
+  });
+
+  // ---------- Execute Compress or Decompress ----------
+  async function executePending({ autoDownload = false } = {}) {
+    if (!pending) return;
+    const btn = $('runActionBtn');
+    const prog = $('progressPill');
+    btn.disabled = true;
+    prog.classList.add('show');
+    setDownloadButton(null);
+
+    try {
+      if (pending.mode === 'decompress') {
+        $('progressText').textContent = 'Decoding bitstream…';
+        const fd = new FormData();
+        fd.append('file', pending.file);
+        const res = await fetch('/api/decompress', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Decompression failed (${res.status})`);
+
+        const info = data.result;
+        if (autoDownload) triggerDownloadUrl(data.downloadUrl, data.downloadFilename);
+
+        const msg = info.isFolder
+          ? `Restored folder ${info.folderName}/ (${info.fileCount} files, ${formatBytes(info.rawBytes)})`
+          : `Restored ${data.downloadFilename} (${formatBytes(info.restoredSizeBytes)} bit-exact)`;
+        setFeedback(msg, 'ok');
+        setDownloadButton(data.downloadUrl, data.downloadFilename, info.isFolder ? 'Save .zip' : 'Save Restored');
+
+        if (info.isFolder && info.files) {
+          renderRestoredFolderTable(info);
+          activateTab('tabInspector');
+        }
+      } else {
+        $('progressText').textContent = pending.mode === 'compress-folder' ? 'Packing & encoding folder…' : 'Building Huffman tree…';
+        const fd = new FormData();
+        if (pending.mode === 'compress-file') {
+          fd.append('file', pending.file);
+        } else {
+          fd.append('folderName', pending.folderName);
+          fd.append('emptyDirs', JSON.stringify(pending.emptyDirs || []));
+          for (const item of pending.items) {
+            fd.append('files', item.file, item.file.name);
+            fd.append('paths', item.relPath);
+          }
+        }
+
+        const res = await fetch('/api/compress', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Compression failed (${res.status})`);
+
+        const stats = data.stats;
+        if (autoDownload) triggerDownloadUrl(data.downloadUrl, data.downloadFilename);
+
+        const msg = stats.spaceSaving >= 0
+          ? `Compressed ${data.downloadFilename}: saved ${stats.spaceSaving.toFixed(1)}% payload`
+          : `Encoded ${data.downloadFilename} (${formatBytes(stats.totalFileBytes)} incl. header)`;
+        setFeedback(msg, 'ok');
+        setDownloadButton(data.downloadUrl, data.downloadFilename, 'Save .huf');
+
+        renderAllStats(stats);
+      }
+    } catch (err) {
+      setFeedback(err.message, 'err');
+    } finally {
+      btn.disabled = false;
+      prog.classList.remove('show');
+    }
+  }
+
+  $('runActionBtn').addEventListener('click', () => executePending({ autoDownload: false }));
+
+  // ---------- Built-in Sample Loaders (.py, .pdf, .bmp, Folder) ----------
+  function loadSamplePy() {
+    const code = [
+      'def build_frequency_map(data: bytes) -> dict[int, int]:',
+      '    counts: dict[int, int] = {}',
+      '    for byte in data:',
+      '        counts[byte] = counts.get(byte, 0) + 1',
+      '    return counts',
+      '',
+      'def huffman_efficiency(entropy: float, avg_bits: float) -> float:',
+      '    return max(0.0, (8.0 - avg_bits) / 8.0 * 100.0)',
+      '',
+    ].join('\n').repeat(16);
+    setPending({ mode: 'compress-file', file: new File([code], 'huffman_analyzer.py', { type: 'text/x-python' }) });
+    executePending({ autoDownload: false });
+  }
+
+  function loadSamplePdf() {
+    const pdfText = (
+      '%PDF-1.4\n' +
+      '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n' +
+      '2 0 obj << /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >> endobj\n' +
+      '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj\n' +
+      '4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj\n' +
+      '5 0 obj << /Length 120 >> stream\nBT /F1 12 Tf 72 720 Td (Huffman Compression Report Sample PDF Document) Tj ET\nendstream endobj\n'.repeat(18) +
+      '%%EOF\n'
+    );
+    setPending({ mode: 'compress-file', file: new File([pdfText], 'sample_report.pdf', { type: 'application/pdf' }) });
+    executePending({ autoDownload: false });
+  }
+
+  function loadSampleBmp() {
+    const w = 64, h = 64, rowSize = w * 3, pixelBytes = rowSize * h;
+    const buf = new ArrayBuffer(54 + pixelBytes);
+    const dv = new DataView(buf);
+    dv.setUint8(0, 0x42); dv.setUint8(1, 0x4D);
+    dv.setUint32(2, 54 + pixelBytes, true);
+    dv.setUint32(10, 54, true);
+    dv.setUint32(14, 40, true);
+    dv.setInt32(18, w, true);
+    dv.setInt32(22, h, true);
+    dv.setUint16(26, 1, true);
+    dv.setUint16(28, 24, true);
+    dv.setUint32(34, pixelBytes, true);
+    const bytes = new Uint8Array(buf);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = 54 + y * rowSize + x * 3;
+        const chk = ((x >> 3) + (y >> 3)) % 2 === 0;
+        bytes[idx] = chk ? 163 : 26;
+        bytes[idx + 1] = chk ? 48 : 24;
+        bytes[idx + 2] = chk ? 55 : 22;
+      }
+    }
+    setPending({ mode: 'compress-file', file: new File([bytes], 'checker_64x64.bmp', { type: 'image/bmp' }) });
+    executePending({ autoDownload: false });
+  }
+
+  function loadSampleFolder() {
+    const f1 = new File(['#include <stdio.h>\nint main(void) { return 0; }\n'.repeat(28)], 'main.c', { type: 'text/plain' });
+    const f2 = new File(['export const encode = (b) => b.toString(2);\n'.repeat(28)], 'encoder.js', { type: 'application/javascript' });
+    const f3 = new File(['{"project":"swiss-huffman","formats":["pdf","docx","pptx","py","cpp"]}\n'.repeat(24)], 'manifest.json', { type: 'application/json' });
+    const items = [
+      { file: f1, relPath: 'project_pack/src/main.c' },
+      { file: f2, relPath: 'project_pack/web/encoder.js' },
+      { file: f3, relPath: 'project_pack/manifest.json' },
+    ];
+    const totalBytes = items.reduce((s, x) => s + x.file.size, 0);
+    setPending({ mode: 'compress-folder', folderName: 'project_pack', items, emptyDirs: [], totalBytes });
+    executePending({ autoDownload: false });
+  }
+
+  $('samplePyBtn').addEventListener('click', loadSamplePy);
+  $('idleStartPyBtn').addEventListener('click', loadSamplePy);
+  $('samplePdfBtn').addEventListener('click', loadSamplePdf);
+  $('idleStartPdfBtn').addEventListener('click', loadSamplePdf);
+  $('sampleBmpBtn').addEventListener('click', loadSampleBmp);
+  $('idleStartBmpBtn').addEventListener('click', loadSampleBmp);
+  $('sampleFolderBtn').addEventListener('click', loadSampleFolder);
+  $('idleStartFolderBtn').addEventListener('click', loadSampleFolder);
+
+  // ---------- Render All Telemetry & Vector Plates ----------
+  function animateTelemetry(stats, animate) {
+    if (telemetryAnimRaf) {
+      cancelAnimationFrame(telemetryAnimRaf);
+      telemetryAnimRaf = null;
+    }
+    const orig = stats.rawInputBytes || stats.originalBytes || 0;
+    const payload = stats.compressedBytes || 0;
+    const total = stats.totalFileBytes || 0;
+    const saving = stats.spaceSaving ?? 0;
+    const avgLen = stats.averageCodeLength ?? 0;
+    const entropy = stats.shannonEntropy ?? 0;
+
+    if (!animate || prefersReducedMotion()) {
+      $('mOrig').textContent = formatBytes(orig);
+      $('mPayload').textContent = formatBytes(payload);
+      $('mTotal').textContent = formatBytes(total);
+      $('mSaving').textContent = `${saving.toFixed(1)}%`;
+      $('mEntropy').textContent = `${avgLen.toFixed(2)} / ${entropy.toFixed(2)}`;
+      return;
+    }
+
+    const start = performance.now();
+    const dur = 320;
+    const step = (now) => {
+      const p = Math.min(1, (now - start) / dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      $('mOrig').textContent = formatBytes(Math.round(orig * ease));
+      $('mPayload').textContent = formatBytes(Math.round(payload * ease));
+      $('mTotal').textContent = formatBytes(Math.round(total * ease));
+      $('mSaving').textContent = `${(saving * ease).toFixed(1)}%`;
+      $('mEntropy').textContent = `${(avgLen * ease).toFixed(2)} / ${(entropy * ease).toFixed(2)}`;
+      if (p < 1) telemetryAnimRaf = requestAnimationFrame(step);
+      else telemetryAnimRaf = null;
+    };
+    telemetryAnimRaf = requestAnimationFrame(step);
+  }
+
+  function renderAllStats(stats, opts = {}) {
+    const animate = opts.animate !== false;
+    currentStats = stats;
+
+    animateTelemetry(stats, animate);
+
+    $('idleStage').style.display = 'none';
+    $('activeTreeStage').style.display = 'flex';
+
+    renderSizePlate(stats, animate);
+    renderEntropyPlate(stats, animate);
+    renderFrequencyPlate(stats.huffmanCodes || {}, animate);
+    renderCodeTable(stats.huffmanCodes || {});
+    renderInspectorTab(stats);
+    renderHuffmanTree(stats.huffmanCodes || {}, stats.originalFilename, animate);
+
+    if (animate) {
+      triggerPlateSnap();
+      if ($('liveTraceInput')) {
+        $('liveTraceInput').value = '';
+        updateLiveBitStream('');
+      }
+    } else if ($('liveTraceInput') && $('liveTraceInput').value) {
+      updateLiveBitStream($('liveTraceInput').value);
+    }
+  }
+
+  function renderSizePlate(stats, animate = true) {
+    const svg = $('sizeDiagramSvg');
+    svg.innerHTML = '';
+    const t = getTokens();
+    const doAnim = animate && !prefersReducedMotion();
+
+    const orig = Math.max(stats.originalBytes || 1, 1);
+    const payload = stats.compressedBytes || 0;
+    const overhead = stats.overheadBytes || 0;
+    const totalHuf = payload + overhead;
+    const maxVal = Math.max(orig, totalHuf, 1);
+
+    const barX = 86;
+    const maxW = 215;
+    const origW = Math.max(4, (orig / maxVal) * maxW);
+    const payloadW = Math.max(2, (payload / maxVal) * maxW);
+    const overheadW = Math.max(2, (overhead / maxVal) * maxW);
+
+    svg.appendChild(svgEl('text', { x: 0, y: 29, fill: t.ink2, 'font-family': t.mono, 'font-size': 11.5, 'font-weight': 600 }, 'INPUT'));
+    svg.appendChild(svgEl('rect', { x: barX, y: 14, width: origW, height: 22, fill: t.surface3, class: doAnim ? 'svg-bar-x' : '' }));
+    svg.appendChild(svgEl('text', { x: barX + origW + 8, y: 29, fill: t.ink2, 'font-family': t.mono, 'font-size': 11.5, 'font-weight': 600 }, formatBytes(orig)));
+
+    svg.appendChild(svgEl('text', { x: 0, y: 69, fill: t.ink, 'font-family': t.mono, 'font-size': 11.5, 'font-weight': 600 }, '.HUF'));
+    svg.appendChild(svgEl('rect', { x: barX, y: 54, width: payloadW, height: 22, fill: t.indigo, class: doAnim ? 'svg-bar-x' : '', style: doAnim ? 'animation-delay:70ms;' : '' }));
+    svg.appendChild(svgEl('rect', { x: barX + payloadW + 2, y: 54, width: overheadW, height: 22, fill: t.inkMuted, class: doAnim ? 'svg-bar-x' : '', style: doAnim ? 'animation-delay:120ms;' : '' }));
+
+    const endX = barX + payloadW + 2 + overheadW;
+    svg.appendChild(svgEl('text', { x: endX + 8, y: 69, fill: t.ink, 'font-family': t.mono, 'font-size': 11.5, 'font-weight': 600 }, formatBytes(totalHuf)));
+
+    if (orig > payload && (barX + origW) - (barX + payloadW) > 18) {
+      const bx1 = barX + payloadW;
+      const bx2 = barX + origW;
+      svg.appendChild(svgEl('path', { d: `M ${bx1} 84 L ${bx1} 92 L ${bx2} 92 L ${bx2} 84`, fill: 'none', stroke: t.emerald, 'stroke-width': 1.5 }));
+      svg.appendChild(svgEl('text', { x: (bx1 + bx2) / 2, y: 108, 'text-anchor': 'middle', fill: t.emerald, 'font-family': t.mono, 'font-size': 11, 'font-weight': 600 }, `-${formatBytes(orig - payload)} saved`));
+    }
+
+    const ly = 136;
+    [
+      { color: t.surface3, label: 'Input', x: 0 },
+      { color: t.indigo, label: `Payload (${formatBytes(payload)})`, x: 74 },
+      { color: t.inkMuted, label: `Hdr (${formatBytes(overhead)})`, x: 222 },
+    ].forEach((item) => {
+      svg.appendChild(svgEl('rect', { x: item.x, y: ly - 9, width: 10, height: 10, fill: item.color }));
+      svg.appendChild(svgEl('text', { x: item.x + 14, y: ly, fill: t.inkMuted, 'font-family': t.mono, 'font-size': 11 }, item.label));
+    });
+
+    $('sizePlateMeta').textContent = `${stats.compressionRatio ? stats.compressionRatio.toFixed(2) : '0.00'} : 1`;
+    $('sizeDiagramCaption').textContent = (stats.fileKind === 'image' || stats.fileKind === 'document') && stats.averageCodeLength > 7.6
+      ? `Pre-compressed container bytes sit near 8 b/B; .huf restores original bit-for-bit.`
+      : `Fixed ${formatBytes(overhead)} header + 256-entry frequency table stored for decoding.`;
+  }
+
+  function renderEntropyPlate(stats, animate = true) {
+    const svg = $('entropyDiagramSvg');
+    svg.innerHTML = '';
+    const t = getTokens();
+    const doAnim = animate && !prefersReducedMotion();
+
+    const entropy = Math.min(8, Math.max(0, stats.shannonEntropy || 0));
+    const avgLen = Math.min(8, Math.max(0, stats.averageCodeLength || 0));
+
+    const x0 = 14;
+    const trackW = 352;
+    const trackY = 74;
+    const scaleX = (b) => x0 + (b / 8) * trackW;
+
+    svg.appendChild(svgEl('rect', { x: x0, y: trackY, width: trackW, height: 12, fill: t.surface2 }));
+    svg.appendChild(svgEl('rect', { x: x0, y: trackY, width: Math.max(4, scaleX(entropy) - x0), height: 12, fill: t.indigoSoft, class: doAnim ? 'svg-bar-x' : '' }));
+    if (avgLen > entropy) {
+      svg.appendChild(svgEl('rect', { x: scaleX(entropy), y: trackY, width: Math.max(2, scaleX(avgLen) - scaleX(entropy)), height: 12, fill: t.indigo, class: doAnim ? 'svg-bar-x' : '', style: doAnim ? 'animation-delay:80ms;' : '' }));
+    }
+
+    for (let b = 0; b <= 8; b += 1) {
+      const tx = scaleX(b);
+      svg.appendChild(svgEl('line', { x1: tx, y1: trackY + 14, x2: tx, y2: trackY + 20, stroke: t.inkMuted, 'stroke-width': 1 }));
+      svg.appendChild(svgEl('text', { x: tx, y: trackY + 34, 'text-anchor': 'middle', fill: t.inkMuted, 'font-family': t.mono, 'font-size': 11 }, String(b)));
+    }
+    svg.appendChild(svgEl('text', { x: x0 + trackW / 2, y: 136, 'text-anchor': 'middle', fill: t.inkMuted, 'font-family': t.mono, 'font-size': 11 }, 'Bits / byte (0..8 scale)'));
+
+    const ex = scaleX(entropy);
+    const hx = scaleX(avgLen);
+    const close = Math.abs(hx - ex) < 86;
+
+    svg.appendChild(svgEl('line', { x1: ex, y1: 22, x2: ex, y2: trackY + 12, stroke: t.indigo, 'stroke-width': 2 }));
+    svg.appendChild(svgEl('circle', { cx: ex, cy: 22, r: 3.5, fill: t.indigo }));
+    svg.appendChild(svgEl('text', {
+      x: close && ex > 80 ? ex - 6 : Math.max(ex, 50),
+      y: close && ex > 80 ? 26 : 14,
+      'text-anchor': close && ex > 80 ? 'end' : 'middle',
+      fill: t.indigo, 'font-family': t.mono, 'font-size': 11, 'font-weight': 600,
+    }, `H(X) ${entropy.toFixed(2)}`));
+
+    const ly = close ? 46 : 36;
+    svg.appendChild(svgEl('line', { x1: hx, y1: ly, x2: hx, y2: trackY + 12, stroke: t.amber, 'stroke-width': 2 }));
+    svg.appendChild(svgEl('circle', { cx: hx, cy: ly, r: 3.5, fill: t.amber }));
+    svg.appendChild(svgEl('text', {
+      x: close && hx < 285 ? hx + 6 : Math.min(Math.max(hx, 64), 320),
+      y: close && hx < 285 ? ly + 4 : ly - 6,
+      'text-anchor': close && hx < 285 ? 'start' : 'middle',
+      fill: t.amber, 'font-family': t.mono, 'font-size': 11, 'font-weight': 600,
+    }, `Avg ${avgLen.toFixed(2)}`));
+
+    const fx = scaleX(8);
+    svg.appendChild(svgEl('line', { x1: fx, y1: 48, x2: fx, y2: trackY + 12, stroke: t.inkMuted, 'stroke-width': 1.2, 'stroke-dasharray': '3 2' }));
+    svg.appendChild(svgEl('text', { x: fx - 4, y: 42, 'text-anchor': 'end', fill: t.inkMuted, 'font-family': t.mono, 'font-size': 10.5 }, '8.00'));
+
+    const gap = Math.max(0, avgLen - entropy);
+    $('entropyDiagramCaption').textContent = `Within ${gap.toFixed(3)} bits/byte of Shannon entropy (${entropy.toFixed(3)} b/B).`;
+  }
+
+  function renderFrequencyPlate(codes, animate = true) {
+    const svg = $('freqDiagramSvg');
+    svg.innerHTML = '';
+    const t = getTokens();
+    const doAnim = animate && !prefersReducedMotion();
+
+    const entries = Object.entries(codes)
+      .map(([symbol, info]) => ({ symbol, ...info }))
+      .sort((a, b) => b.frequency - a.frequency);
+    const top = entries.slice(0, 26);
+
+    $('freqChartMeta').textContent = entries.length > 26
+      ? `Top 26 of ${entries.length} symbols (click bar to locate in tree)`
+      : `${entries.length} symbols (click bar to locate in tree)`;
+    if (!top.length) return;
+
+    const padL = 48, padR = 44, padT = 18, padB = 38;
+    const W = 1120, H = 195;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxShare = Math.max(...top.map((d) => d.share || 0), 1);
+    const maxLen = Math.max(...top.map((d) => d.length || 1), 1);
+
+    [0, 0.5, 1].forEach((frac) => {
+      const y = padT + plotH * (1 - frac);
+      svg.appendChild(svgEl('line', { x1: padL, y1: y, x2: W - padR, y2: y, stroke: t.hairlineSoft, 'stroke-width': 1 }));
+      svg.appendChild(svgEl('text', { x: padL - 8, y: y + 4, 'text-anchor': 'end', fill: t.inkMuted, 'font-family': t.mono, 'font-size': 10.5 }, `${(maxShare * frac).toFixed(1)}%`));
+      svg.appendChild(svgEl('text', { x: W - padR + 8, y: y + 4, 'text-anchor': 'start', fill: t.amber, 'font-family': t.mono, 'font-size': 10.5 }, `${Math.round(maxLen * frac)}b`));
+    });
+
+    const stepX = plotW / top.length;
+    const barW = Math.min(26, stepX * 0.62);
+    const linePts = [];
+
+    top.forEach((d, idx) => {
+      const cx = padL + idx * stepX + stepX / 2;
+      const barH = Math.max(2, ((d.share || 0) / maxShare) * plotH);
+      const barY = padT + plotH - barH;
+      const g = svgEl('g', { style: 'cursor:pointer;' });
+      const rect = svgEl('rect', {
+        x: cx - barW / 2, y: barY, width: barW, height: barH,
+        fill: t.indigo, 'fill-opacity': 0.25, stroke: t.indigo, 'stroke-width': 1.2,
+        class: doAnim ? 'svg-bar-y' : '',
+        style: doAnim ? `animation-delay:${Math.min(idx * 14, 240)}ms;` : '',
+      });
+      g.appendChild(rect);
+      g.appendChild(svgEl('text', {
+        x: cx, y: padT + plotH + 15, 'text-anchor': 'middle', fill: t.ink, 'font-family': t.mono, 'font-size': 10.5, 'font-weight': 600,
+      }, d.symbol.length > 5 ? d.symbol.slice(0, 5) : d.symbol));
+      g.appendChild(svgEl('title', {}, `${d.symbol} (${d.hex}) · Freq ${d.frequency} (${(d.share || 0).toFixed(2)}%) · Code ${d.code} (${d.length}b)`));
+      g.addEventListener('mouseenter', () => rect.setAttribute('fill-opacity', '0.45'));
+      g.addEventListener('mouseleave', () => rect.setAttribute('fill-opacity', '0.25'));
+      g.addEventListener('click', () => { activateTab('tabOverview'); highlightSymbolInTree(d.symbol); });
+      svg.appendChild(g);
+
+      const lenY = padT + plotH - ((d.length || 0) / maxLen) * plotH;
+      linePts.push([cx, lenY, d]);
+    });
+
+    if (linePts.length > 1) {
+      const polyPath = svgEl('path', {
+        d: linePts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(' '),
+        fill: 'none', stroke: t.amber, 'stroke-width': 2,
+      });
+      svg.appendChild(polyPath);
+      if (doAnim && polyPath.getTotalLength) {
+        const len = Math.ceil(polyPath.getTotalLength());
+        polyPath.setAttribute('stroke-dasharray', String(len));
+        polyPath.setAttribute('stroke-dashoffset', String(len));
+        requestAnimationFrame(() => {
+          polyPath.style.transition = 'stroke-dashoffset 480ms cubic-bezier(0.16, 1, 0.3, 1) 120ms';
+          polyPath.setAttribute('stroke-dashoffset', '0');
+        });
+      }
+    }
+    linePts.forEach(([cx, lenY, d]) => {
+      svg.appendChild(svgEl('circle', { cx, cy: lenY, r: 3.5, fill: t.surface, stroke: t.amber, 'stroke-width': 2 }));
+      svg.appendChild(svgEl('text', { x: cx, y: lenY - 7, 'text-anchor': 'middle', fill: t.amber, 'font-family': t.mono, 'font-size': 10, 'font-weight': 600 }, `${d.length}b`));
+    });
+  }
+
+  let tableRowsCache = [];
+  function renderCodeTable(codes) {
+    tableRowsCache = Object.entries(codes).map(([symbol, info]) => ({ symbol, ...info })).sort((a, b) => b.frequency - a.frequency);
+    $('tableFilterInput').value = '';
+    drawCodeRows(tableRowsCache);
+  }
+  function drawCodeRows(rows) {
+    const maxFreq = Math.max(...tableRowsCache.map((r) => r.frequency), 1);
+    $('codeTableMeta').textContent = `${rows.length} of ${tableRowsCache.length} symbols`;
+    $('codeTableBody').innerHTML = rows.map((r) => `
+      <tr data-symbol="${escapeHtml(r.symbol)}">
+        <td><strong>${escapeHtml(r.symbol)}</strong></td>
+        <td>${r.ascii} (${r.hex})</td>
+        <td><div class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width:${(r.frequency / maxFreq) * 100}%"></div></div><span>${r.frequency.toLocaleString()}</span></div></td>
+        <td>${(r.share || 0).toFixed(2)}%</td>
+        <td><span class="code-chip">${escapeHtml(r.code)}</span></td>
+        <td>${r.length}</td>
+      </tr>
+    `).join('');
+    $('codeTableBody').querySelectorAll('tr').forEach((tr) => {
+      tr.addEventListener('click', () => {
+        activateTab('tabOverview');
+        highlightSymbolInTree(tr.getAttribute('data-symbol'));
+      });
+    });
+  }
+  $('tableFilterInput').addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    if (!q) return drawCodeRows(tableRowsCache);
+    drawCodeRows(tableRowsCache.filter((r) => r.symbol.toLowerCase().includes(q) || r.hex.toLowerCase().includes(q) || String(r.ascii).includes(q) || r.code.includes(q)));
+  });
+
+  function renderInspectorTab(stats) {
+    const t = getTokens();
+    const specs = [
+      ['Target Name', stats.originalFilename || '-'],
+      ['File Category', (stats.fileKind || 'binary').toUpperCase()],
+      ['Original Bytes', `${(stats.rawInputBytes || stats.originalBytes || 0).toLocaleString()} B`],
+      ['Huffman Payload', `${(stats.compressedBytes || 0).toLocaleString()} B (${(stats.payloadBits || 0).toLocaleString()} bits)`],
+      ['Total .huf Size', `${(stats.totalFileBytes || 0).toLocaleString()} B`],
+      ['Unique Symbols', `${stats.uniqueCharacters ?? 0} / 256`],
+    ];
+    if (stats.docInfo) {
+      specs.push(['Document Format', stats.docInfo.format]);
+      if (stats.docInfo.version) specs.push(['PDF Version', stats.docInfo.version]);
+      if (stats.docInfo.pageCount) specs.push(['Pages', String(stats.docInfo.pageCount)]);
+      if (stats.docInfo.slideCount) specs.push(['PPTX Slides', String(stats.docInfo.slideCount)]);
+      if (stats.docInfo.partsCount) specs.push(['OOXML Parts', String(stats.docInfo.partsCount)]);
+    }
+    if (stats.imageInfo) {
+      specs.push(['Image Format', stats.imageInfo.format || '-']);
+      if (stats.imageInfo.width) specs.push(['Dimensions', `${stats.imageInfo.width} × ${stats.imageInfo.height} px`]);
+    }
+    if (stats.textInfo) {
+      specs.push(['Lines', String(stats.textInfo.lineCount)]);
+    }
+    $('assetSpecs').innerHTML = specs.map(([k, v]) => `<div class="spec-row"><span class="spec-k">${escapeHtml(k)}</span><span>${escapeHtml(v)}</span></div>`).join('');
+    if (stats.docInfo) {
+      $('assetCodeSnippet').textContent = `Compressed ${stats.originalFilename} (${stats.docInfo.format}) via C99 Huffman coding.\nOriginal: ${formatBytes(stats.originalBytes)}\nPayload: ${formatBytes(stats.compressedBytes)} (${(stats.payloadBits || 0).toLocaleString()} bits)\nTotal .huf: ${formatBytes(stats.totalFileBytes)}`;
+    }
+
+    const svg = $('folderDiagramSvg');
+    svg.innerHTML = '';
+    if (stats.isFolder && stats.folderManifest && stats.folderManifest.files) {
+      const m = stats.folderManifest;
+      $('folderMeta').textContent = `${m.folderName}/ · ${m.fileCount} files · ${formatBytes(m.rawBytes)}`;
+      const sorted = [...m.files].sort((a, b) => b.size - a.size);
+      const total = Math.max(m.rawBytes, 1);
+      const cols = [t.indigo, t.emerald, t.amber, t.ink2, t.inkMuted];
+      let x = 0;
+      sorted.slice(0, 5).forEach((f, idx) => {
+        const w = Math.max(3, (f.size / total) * 760);
+        svg.appendChild(svgEl('rect', { x, y: 6, width: Math.max(1, w - 2), height: 22, fill: cols[idx % cols.length] }));
+        x += w;
+      });
+      let lx = 0;
+      sorted.slice(0, 4).forEach((f, idx) => {
+        const lbl = `${f.path.split('/').pop()} (${((f.size / total) * 100).toFixed(1)}%)`;
+        svg.appendChild(svgEl('rect', { x: lx, y: 40, width: 10, height: 10, fill: cols[idx % cols.length] }));
+        svg.appendChild(svgEl('text', { x: lx + 14, y: 49, fill: t.ink2, 'font-family': t.mono, 'font-size': 11 }, lbl));
+        lx += lbl.length * 7 + 28;
+      });
+      $('folderTableBody').innerHTML = sorted.map((f) => {
+        const pct = ((f.size / total) * 100).toFixed(1);
+        return `<tr><td>${escapeHtml(f.path)}</td><td>${formatBytes(f.size)}</td><td>${pct}%</td></tr>`;
+      }).join('');
+    } else {
+      $('folderMeta').textContent = 'Single file archive';
+      $('folderTableBody').innerHTML = `<tr><td>${escapeHtml(stats.originalFilename || '-')}</td><td>${formatBytes(stats.originalBytes)}</td><td>100%</td></tr>`;
+    }
+  }
+
+  function renderRestoredFolderTable(info) {
+    $('folderMeta').textContent = `Restored ${info.folderName}/ · ${info.fileCount} files`;
+    const total = Math.max(info.rawBytes || 1, 1);
+    $('folderTableBody').innerHTML = (info.files || []).map((f) => {
+      const pct = ((f.size / total) * 100).toFixed(1);
+      return `<tr><td>${escapeHtml(f.path)}</td><td>${formatBytes(f.size)}</td><td>${pct}%</td></tr>`;
+    }).join('');
+  }
+
+  // ---------- Interactive Huffman Tree SVG ----------
+  function buildTreeHierarchy(codes) {
+    const entries = Object.entries(codes || {});
+    if (!entries.length) return null;
+    const root = { id: 'root', bit: null, code: '', depth: 0, isLeaf: false, children: [] };
+    entries.forEach(([label, info]) => {
+      let node = root;
+      const bits = String(info.code || '').split('');
+      const path = bits.length ? bits : ['0'];
+      path.forEach((bit, idx) => {
+        let next = node.children.find((c) => c.bit === bit);
+        if (!next) {
+          next = { id: `n_${node.code + bit}`, bit, code: node.code + bit, depth: idx + 1, isLeaf: false, children: [] };
+          node.children.push(next);
+        }
+        node = next;
+      });
+      node.isLeaf = true;
+      node.label = label;
+      node.ascii = info.ascii;
+      node.hex = info.hex;
+      node.share = info.share || 0;
+      node.frequency = info.frequency;
+      node.code = path.join('');
+    });
+    (function sum(n) {
+      if (n.children.length) {
+        n.children.sort((a, b) => (a.bit > b.bit ? 1 : -1));
+        n.freq = n.children.reduce((s, c) => s + sum(c), 0);
+      } else {
+        n.freq = n.frequency || 0;
+      }
+      return n.freq;
+    })(root);
+    return root;
+  }
+
+  function renderHuffmanTree(codes, filename, animate = true) {
+    const root = buildTreeHierarchy(codes);
+    if (!root) return;
+    $('treeSearchInput').value = '';
+    $('treeInspector').innerHTML = '<span>Click any node or code table row to trace its 0/1 root-to-leaf path.</span><span><strong>0</strong> = Left (amber) · <strong>1</strong> = Right (indigo)</span>';
+    const t = getTokens();
+    const doAnim = animate && !prefersReducedMotion();
+    const leaves = [];
+    const allNodes = [];
+    const allEdges = [];
+
+    (function walk(n) {
+      allNodes.push(n);
+      if (n.children.length === 0) leaves.push(n);
+      else n.children.forEach((c) => { allEdges.push({ source: n, target: c, bit: c.bit }); walk(c); });
+    })(root);
+
+    const asciiMap = new Map();
+    leaves.forEach((l) => {
+      if (typeof l.ascii === 'number') asciiMap.set(l.ascii, l);
+    });
+
+    const maxDepth = Math.max(...allNodes.map((n) => n.depth), 1);
+    $('treeMeta').textContent = `${leaves.length} leaves · ${allNodes.length} nodes · depth ${maxDepth} · ${filename || ''}`;
+
+    const leafGap = treeOrientation === 'LR' ? 42 : 116;
+    const levelGap = treeOrientation === 'LR' ? 136 : 88;
+    let cursor = 0;
+    (function layout(n) {
+      if (n.children.length === 0) {
+        n.breadth = cursor * leafGap;
+        cursor += 1;
+      } else {
+        n.children.forEach(layout);
+        n.breadth = (n.children[0].breadth + n.children[n.children.length - 1].breadth) / 2;
+      }
+      if (treeOrientation === 'LR') { n.x = n.depth * levelGap; n.y = n.breadth; }
+      else { n.x = n.breadth; n.y = n.depth * levelGap; }
+    })(root);
+
+    const svg = $('treeSvg');
+    svg.innerHTML = '';
+    const gView = svgEl('g', { id: 'treeViewportGroup' });
+    const gEdges = svgEl('g');
+    const gPulse = svgEl('g', { id: 'treePulseLayer' });
+    const gNodes = svgEl('g');
+    gView.appendChild(gEdges);
+    gView.appendChild(gPulse);
+    gView.appendChild(gNodes);
+    svg.appendChild(gView);
+
+    const edgeEls = new Map();
+    const nodeEls = new Map();
+
+    allEdges.forEach(({ source: s, target: c, bit }) => {
+      const d = treeOrientation === 'LR'
+        ? `M ${s.x} ${s.y} C ${(s.x + c.x) / 2} ${s.y}, ${(s.x + c.x) / 2} ${c.y}, ${c.x} ${c.y}`
+        : `M ${s.x} ${s.y} C ${s.x} ${(s.y + c.y) / 2}, ${c.x} ${(s.y + c.y) / 2}, ${c.x} ${c.y}`;
+      const isZero = bit === '0';
+      const strokeColor = isZero ? t.amber : t.indigo;
+      const path = svgEl('path', { d, fill: 'none', stroke: t.hairline, 'stroke-width': 2 });
+      gEdges.appendChild(path);
+
+      if (doAnim && allEdges.length <= 260 && path.getTotalLength) {
+        const len = Math.ceil(path.getTotalLength());
+        const delay = Math.min(s.depth * 35, 220);
+        path.setAttribute('stroke-dasharray', String(len));
+        path.setAttribute('stroke-dashoffset', String(len));
+        requestAnimationFrame(() => {
+          path.style.transition = `stroke-dashoffset 320ms cubic-bezier(0.16, 1, 0.3, 1) ${delay}ms, stroke 160ms ease, opacity 160ms ease`;
+          path.setAttribute('stroke-dashoffset', '0');
+        });
+      }
+
+      const mx = (s.x + c.x) / 2;
+      const my = (s.y + c.y) / 2;
+      const badgeG = svgEl('g', { transform: `translate(${mx}, ${my})` });
+      badgeG.appendChild(svgEl('rect', { x: -8, y: -8, width: 16, height: 16, fill: isZero ? t.amberSoft : t.indigoSoft, stroke: strokeColor, 'stroke-width': 1 }));
+      badgeG.appendChild(svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': t.mono, 'font-size': 10, 'font-weight': 600, fill: strokeColor }, bit));
+      gEdges.appendChild(badgeG);
+      edgeEls.set(c.code, { path, badgeG, strokeColor, source: s, target: c, bit, d });
+    });
+
+    const tooltip = $('treeTooltip');
+    const canvas = $('treeCanvas');
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+
+    allNodes.forEach((n) => {
+      // Keep SVG translate() on outer <g> so CSS animations never override node coordinates
+      const g = svgEl('g', {
+        transform: `translate(${n.x}, ${n.y})`,
+        style: 'cursor:pointer;',
+        class: 'svg-node-hover',
+      });
+      const animWrap = svgEl('g', {
+        class: doAnim && allNodes.length <= 260 ? 'svg-node-enter' : '',
+        style: doAnim && allNodes.length <= 260 ? `animation-delay:${Math.min(n.depth * 32, 220)}ms;` : '',
+      });
+
+      let nodeHalfW = 24;
+      const nodeHalfH = n.isLeaf ? 13 : 12;
+      if (n.isLeaf) {
+        const lbl = `${n.label} · ${n.freq}`;
+        const w = Math.max(70, lbl.length * 7.1 + 18);
+        nodeHalfW = w / 2;
+        animWrap.appendChild(svgEl('rect', { x: -w / 2, y: -13, width: w, height: 26, fill: t.surface, stroke: t.indigo, 'stroke-width': 1.5 }));
+        animWrap.appendChild(svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': t.mono, 'font-size': 11, 'font-weight': 600, fill: t.ink }, lbl));
+      } else {
+        const fs = String(n.freq);
+        const w = Math.max(38, fs.length * 7 + 14);
+        nodeHalfW = w / 2;
+        animWrap.appendChild(svgEl('rect', { x: -w / 2, y: -12, width: w, height: 24, fill: n.depth === 0 ? t.ink : t.surface2, stroke: n.depth === 0 ? t.ink : t.hairline, 'stroke-width': 1.2 }));
+        animWrap.appendChild(svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': t.mono, 'font-size': 10.5, 'font-weight': 600, fill: n.depth === 0 ? t.surface : t.ink2 }, fs));
+      }
+      g.appendChild(animWrap);
+
+      minX = Math.min(minX, n.x - nodeHalfW);
+      maxX = Math.max(maxX, n.x + nodeHalfW);
+      minY = Math.min(minY, n.y - nodeHalfH);
+      maxY = Math.max(maxY, n.y + nodeHalfH);
+
+      g.addEventListener('mouseenter', () => {
+        tooltip.innerHTML = n.isLeaf
+          ? `<strong>Leaf ${escapeHtml(n.label)}</strong> (${escapeHtml(n.hex || '')})<br>Freq: ${n.freq.toLocaleString()} (${(n.share || 0).toFixed(2)}%)<br>Code: ${escapeHtml(n.code)} (${n.code.length}b)`
+          : `<strong>${n.depth === 0 ? 'Root' : 'Internal Node'}</strong><br>Subtree Freq: ${n.freq.toLocaleString()}<br>Prefix: ${escapeHtml(n.code || 'root')}`;
+        tooltip.classList.add('show');
+      });
+      g.addEventListener('mousemove', (e) => {
+        const r = canvas.getBoundingClientRect();
+        tooltip.style.left = `${Math.min(e.clientX - r.left + 12, r.width - 200)}px`;
+        tooltip.style.top = `${Math.min(e.clientY - r.top + 12, r.height - 70)}px`;
+      });
+      g.addEventListener('mouseleave', () => tooltip.classList.remove('show'));
+      g.addEventListener('click', (e) => { e.stopPropagation(); selectTreeNode(n); });
+      gNodes.appendChild(g);
+      nodeEls.set(n.code, g);
+    });
+
+    const bbox = Number.isFinite(minX)
+      ? { x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) }
+      : gView.getBBox();
+    const state = { root, allNodes, leaves, asciiMap, edgeEls, nodeEls, gView, gPulse, svg, bbox, tx: 0, ty: 0, scale: 1, defaultEdge: t.hairline };
+    currentTreeState = state;
+
+    const applyTransform = () => gView.setAttribute('transform', `translate(${state.tx.toFixed(2)}, ${state.ty.toFixed(2)}) scale(${state.scale.toFixed(4)})`);
+    state.applyTransform = applyTransform;
+
+    state.fitView = () => {
+      const vw = canvas.clientWidth || 720;
+      const vh = canvas.clientHeight || 400;
+      const b = state.bbox;
+      if (!b.width || !b.height) return;
+      const pad = 34;
+      const s = Math.min((vw - pad * 2) / b.width, (vh - pad * 2) / b.height, 1.3);
+      state.scale = Math.max(0.03, s);
+      state.tx = vw / 2 - state.scale * (b.x + b.width / 2);
+      state.ty = vh / 2 - state.scale * (b.y + b.height / 2);
+      applyTransform();
+    };
+    state.centerOnNode = (n) => {
+      const vw = canvas.clientWidth || 720;
+      const vh = canvas.clientHeight || 400;
+      if (state.scale < 0.65) state.scale = 0.9;
+      state.tx = vw / 2 - state.scale * n.x;
+      state.ty = vh / 2 - state.scale * n.y;
+      applyTransform();
+    };
+
+    let drag = false, sx = 0, sy = 0;
+    svg.onmousedown = (e) => { drag = true; sx = e.clientX - state.tx; sy = e.clientY - state.ty; };
+    window.addEventListener('mousemove', (e) => {
+      if (!drag || currentTreeState !== state) return;
+      state.tx = e.clientX - sx;
+      state.ty = e.clientY - sy;
+      applyTransform();
+    });
+    window.addEventListener('mouseup', () => { drag = false; });
+    svg.onwheel = (e) => {
+      e.preventDefault();
+      const r = svg.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const next = Math.min(4, Math.max(0.03, state.scale * (e.deltaY < 0 ? 1.14 : 0.88)));
+      const ratio = next / state.scale;
+      state.tx = mx - ratio * (mx - state.tx);
+      state.ty = my - ratio * (my - state.ty);
+      state.scale = next;
+      applyTransform();
+    };
+    svg.onclick = () => selectTreeNode(null);
+    requestAnimationFrame(() => state.fitView());
+  }
+
+  function selectTreeNode(n) {
+    if (!currentTreeState) return;
+    const { edgeEls, nodeEls, defaultEdge, gPulse } = currentTreeState;
+    if (gPulse) gPulse.innerHTML = '';
+    edgeEls.forEach(({ path, badgeG }) => {
+      path.setAttribute('stroke', defaultEdge);
+      path.setAttribute('stroke-width', 2);
+      path.setAttribute('opacity', n ? '0.5' : '1');
+      badgeG.setAttribute('opacity', n ? '0.55' : '1');
+    });
+    nodeEls.forEach((g) => g.setAttribute('opacity', n ? '0.52' : '1'));
+
+    if (!n) {
+      $('treeInspector').innerHTML = '<span>Click any node or code table row to trace its 0/1 root-to-leaf path.</span><span><strong>0</strong> = Left (amber) · <strong>1</strong> = Right (indigo)</span>';
+      return;
+    }
+
+    let prefix = '';
+    const routeEdges = [];
+    nodeEls.get('')?.setAttribute('opacity', '1');
+    for (const bit of n.code) {
+      prefix += bit;
+      const e = edgeEls.get(prefix);
+      if (e) {
+        e.path.setAttribute('stroke', e.strokeColor);
+        e.path.setAttribute('stroke-width', 3.4);
+        e.path.setAttribute('opacity', '1');
+        e.badgeG.setAttribute('opacity', '1');
+        routeEdges.push(e);
+      }
+      nodeEls.get(prefix)?.setAttribute('opacity', '1');
+    }
+
+    if (gPulse && routeEdges.length && !prefersReducedMotion()) {
+      const combinedD = routeEdges.map((e, idx) => (idx === 0 ? e.d : e.d.replace(/^M\s+[^C]+C/, 'C'))).join(' ');
+      const pulsePath = svgEl('path', { id: 'activeTreeSignalPath', d: combinedD, fill: 'none', stroke: 'none' });
+      const orb = svgEl('circle', { r: 4.5, fill: getTokens().emerald, stroke: getTokens().surface, 'stroke-width': 1.5 });
+      const motion = svgEl('animateMotion', { dur: `${Math.max(0.35, Math.min(1.1, routeEdges.length * 0.14))}s`, repeatCount: '1', fill: 'freeze' });
+      const mp = svgEl('mpath');
+      mp.setAttribute('href', '#activeTreeSignalPath');
+      motion.appendChild(mp);
+      orb.appendChild(motion);
+      gPulse.appendChild(pulsePath);
+      gPulse.appendChild(orb);
+      if (typeof motion.beginElement === 'function') {
+        try { motion.beginElement(); } catch {}
+      }
+    }
+
+    $('treeInspector').innerHTML = n.isLeaf
+      ? `<span>Selected leaf: <strong>${escapeHtml(n.label)}</strong> (${escapeHtml(n.hex || '')}) · Freq <strong>${n.freq.toLocaleString()}</strong> (${(n.share || 0).toFixed(2)}%)</span><span>Code: <strong>${escapeHtml(n.code)}</strong> (${n.code.length} bits)</span>`
+      : `<span>Internal node · Subtree frequency: <strong>${n.freq.toLocaleString()}</strong></span><span>Prefix: <strong>${escapeHtml(n.code || 'root')}</strong> (depth ${n.depth})</span>`;
+  }
+
+  function updateLiveBitStream(text) {
+    const out = $('bitStreamOut');
+    const stat = $('bitTraceStats');
+    if (!out || !stat) return;
+    if (!text) {
+      out.textContent = 'Type characters present in this file to watch live 0/1 prefix encoding & tree tracing.';
+      stat.textContent = '0 bits';
+      return;
+    }
+    if (!currentTreeState || !currentTreeState.asciiMap) return;
+    const chars = Array.from(text).slice(-18);
+    let totalBits = 0;
+    let encodedCount = 0;
+    let lastNode = null;
+    const htmlParts = chars.map((ch) => {
+      const codePt = ch.charCodeAt(0);
+      const node = codePt <= 255 ? currentTreeState.asciiMap.get(codePt) : null;
+      const disp = ch === ' ' ? 'SPC' : ch;
+      if (!node) {
+        return `<span class="bit-token" title="Byte not present in this file's tree"><span class="ch">${escapeHtml(disp)}</span><span>—</span></span>`;
+      }
+      totalBits += node.code.length;
+      encodedCount += 1;
+      lastNode = node;
+      const coloredBits = Array.from(node.code).map((b) => `<span class="${b === '0' ? 'bits-0' : 'bits-1'}">${b}</span>`).join('');
+      return `<span class="bit-token"><span class="ch">${escapeHtml(disp)}</span><span>${coloredBits}</span></span>`;
+    });
+    out.innerHTML = htmlParts.join('');
+    const rawBits = encodedCount * 8;
+    const ratio = rawBits > 0 ? Math.round((1 - totalBits / rawBits) * 100) : 0;
+    stat.textContent = rawBits > 0 ? `${totalBits}/${rawBits} bits (${ratio >= 0 ? `-${ratio}%` : `+${Math.abs(ratio)}%`})` : '0 matched';
+    if (lastNode) selectTreeNode(lastNode);
+  }
+
+  $('liveTraceInput').addEventListener('input', (e) => updateLiveBitStream(e.target.value));
+
+  function highlightSymbolInTree(sym) {
+    if (!currentTreeState) return;
+    const m = currentTreeState.leaves.find((l) => l.label === sym);
+    if (!m) return;
+    selectTreeNode(m);
+    requestAnimationFrame(() => currentTreeState.centerOnNode(m));
+  }
+
+  $('layoutLRBtn').addEventListener('click', () => {
+    treeOrientation = 'LR';
+    $('layoutLRBtn').classList.add('btn-active');
+    $('layoutTDBtn').classList.remove('btn-active');
+    if (currentStats) renderHuffmanTree(currentStats.huffmanCodes || {}, currentStats.originalFilename, true);
+  });
+  $('layoutTDBtn').addEventListener('click', () => {
+    treeOrientation = 'TD';
+    $('layoutTDBtn').classList.add('btn-active');
+    $('layoutLRBtn').classList.remove('btn-active');
+    if (currentStats) renderHuffmanTree(currentStats.huffmanCodes || {}, currentStats.originalFilename, true);
+  });
+  $('zoomInBtn').addEventListener('click', () => {
+    if (!currentTreeState) return;
+    const vw = $('treeCanvas').clientWidth / 2, vh = $('treeCanvas').clientHeight / 2;
+    const next = Math.min(4, currentTreeState.scale * 1.25), r = next / currentTreeState.scale;
+    currentTreeState.tx = vw - r * (vw - currentTreeState.tx);
+    currentTreeState.ty = vh - r * (vh - currentTreeState.ty);
+    currentTreeState.scale = next;
+    currentTreeState.applyTransform();
+  });
+  $('zoomOutBtn').addEventListener('click', () => {
+    if (!currentTreeState) return;
+    const vw = $('treeCanvas').clientWidth / 2, vh = $('treeCanvas').clientHeight / 2;
+    const next = Math.max(0.03, currentTreeState.scale * 0.8), r = next / currentTreeState.scale;
+    currentTreeState.tx = vw - r * (vw - currentTreeState.tx);
+    currentTreeState.ty = vh - r * (vh - currentTreeState.ty);
+    currentTreeState.scale = next;
+    currentTreeState.applyTransform();
+  });
+  $('fitTreeBtn').addEventListener('click', () => { if (currentTreeState) currentTreeState.fitView(); });
+
+  $('treeSearchInput').addEventListener('input', (e) => {
+    if (!currentTreeState) return;
+    const raw = e.target.value.trim(), q = raw.toLowerCase();
+    if (!q) return selectTreeNode(null);
+    const leaves = currentTreeState.leaves;
+    const found =
+      leaves.find((l) => l.label === raw || l.label === `'${raw}'`) ||
+      leaves.find((l) => l.label.toLowerCase() === q || l.label.toLowerCase() === `'${q}'`) ||
+      leaves.find((l) => l.label.toLowerCase().includes(q) || (l.hex && l.hex.toLowerCase() === q));
+    if (found) {
+      selectTreeNode(found);
+      currentTreeState.centerOnNode(found);
+    }
+  });
+
+  $('exportTreeSvgBtn').addEventListener('click', () => {
+    if (!currentTreeState) return;
+    const clone = $('treeSvg').cloneNode(true);
+    const b = currentTreeState.bbox, pad = 32, t = getTokens();
+    clone.setAttribute('xmlns', SVG_NS);
+    clone.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.width + pad * 2} ${b.height + pad * 2}`);
+    clone.setAttribute('width', Math.ceil(b.width + pad * 2));
+    clone.setAttribute('height', Math.ceil(b.height + pad * 2));
+    clone.setAttribute('style', `background:${t.bg};`);
+    const g = clone.querySelector('#treeViewportGroup');
+    if (g) g.removeAttribute('transform');
+    const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const baseName = (currentStats?.originalFilename || 'huffman').replace(/\.[^.]+$/, '');
+    triggerDownloadUrl(url, `${baseName}-huffman-tree.svg`);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  });
+
+  window.addEventListener('resize', () => {
+    const activeTab = document.querySelector('.tab-btn.active');
+    if (activeTab) syncTabIndicator(activeTab.id);
+    if (currentTreeState) currentTreeState.fitView();
+  });
+})();
+</script>
+</body>
+</html>

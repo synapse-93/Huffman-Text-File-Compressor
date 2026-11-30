@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T05:15:00Z",
+  "title": "Design System: Huffman Studio",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Graphite Ink", "canonical": "#16181a", "tonalRamp": ["#121316", "#16181a", "#2d3136", "#3f4247", "#52555b", "#9ca0a8", "#c9c7c2", "#f5f4f1"] },
+      "accent-indigo": { "role": "secondary", "displayName": "Periwinkle Indigo", "canonical": "#3730a3", "tonalRamp": ["#1e1b4b", "#312e81", "#3730a3", "#4f46e5", "#6366f1", "#818cf8", "#c7d2fe", "#e0e7ff"] },
+      "branch-zero": { "role": "tertiary", "displayName": "Burnt Amber", "canonical": "#b45309", "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fde68a", "#fef3c7"] }
+    },
+    "typographyMeta": {
+      "metric": { "displayName": "Telemetry Readout", "purpose": "Persistent 5-cell compression metrics." },
+      "body": { "displayName": "Grotesk Body", "purpose": "Intake instructions and format notes." },
+      "label": { "displayName": "Mono Plate Label", "purpose": "Plate headers, tabs, hex codes, and Huffman prefix strings." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "surface-snap", "value": "120ms ease", "purpose": "Immediate state feedback on buttons, tabs, and dropzone curtains." }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "720px" },
+      { "name": "tablet", "value": "1080px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Ink Action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Sharp 2px monospace primary action trigger.",
+      "html": "<button class=\"ds-btn-ink\">COMPRESS</button>",
+      "css": ".ds-btn-ink { background: #16181a; color: #ffffff; border: 1px solid #16181a; border-radius: 2px; padding: 8px 14px; font-family: monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; } .ds-btn-ink:hover { background: #2d3136; }"
+    },
+    {
+      "name": "Swiss Specimen Plate",
+      "kind": "card",
+      "refersTo": "plate",
+      "description": "Hairline-bounded diagnostic plate with corner registration crosshairs.",
+      "html": "<div class=\"ds-plate\"><div class=\"ds-plate-head\">PLATE 01 · STORAGE</div></div>",
+      "css": ".ds-plate { position: relative; background: #ffffff; border: 1px solid #c9c7c2; padding: 14px 16px; } .ds-plate-head { font-family: monospace; font-size: 12px; font-weight: 600; border-bottom: 1px solid #e1dfda; padding-bottom: 8px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Swiss Specimen Plate & Crosshair",
+    "overview": "Huffman Studio presents compression telemetry, byte distributions, and Huffman trees as numbered architectural specimen plates framed by 1px hairline rules and corner registration crosshairs (+).",
+    "keyCharacteristics": [
+      "Sharp 2px architectural corners and 1px structural hairline grids with zero floating drop shadows.",
+      "Corner registration crosshairs (+) framing every numbered vector plate (PLATE 01 through PLATE 05).",
+      "Dual Light and Dark palettes with dynamic SVG re-rendering inside a single-screen tabbed workspace."
+    ],
+    "rules": [
+      { "name": "The Zero-Decoration Rule", "body": "Surfaces carry no decorative blurs, gradients, or rounded halos; every colored line or badge encodes real Huffman state (0, 1, entropy, or saving).", "section": "colors" }
+    ],
+    "dos": [
+      "Do keep sharp 2px architectural geometry consistent across buttons, inputs, tabs, and SVG tree nodes.",
+      "Do preserve 1px hairline grid dividers instead of adding card margins or drop shadows.",
+      "Do re-render all SVG plates dynamically when Light/Dark mode toggles."
+    ],
+    "donts": [
+      "Don't stack all charts and tables into a multi-screen vertical scroll on desktop.",
+      "Don't insert static <img> elements without a src attribute."
+    ]
+  }
+}
