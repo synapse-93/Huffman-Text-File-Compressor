@@ -36,7 +36,12 @@ const MAX_ACTIVE_JOBS = 40;
 const HUFDIR_MAGIC = Buffer.from('HUFDIR1\0', 'ascii');
 const HUFDIR_VERSION = 1;
 
-const STAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'huf_stage_'));
+let STAGE_DIR;
+try {
+  STAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'huf_stage_'));
+} catch {
+  STAGE_DIR = os.tmpdir();
+}
 const JOBS = new Map(); // jobId -> { tmpDir, filePath, filename, mimetype, createdAt }
 
 // ---------------------------------------------------------------------------
@@ -587,7 +592,16 @@ const upload = multer({
 
 app.get('/', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.sendFile(path.join(BASE_DIR, 'index.html'));
+  const candidates = [
+    path.join(__dirname, 'index.html'),
+    path.join(process.cwd(), 'index.html'),
+  ];
+  for (const filePath of candidates) {
+    if (fs.existsSync(filePath)) {
+      return res.type('html').send(fs.readFileSync(filePath, 'utf8'));
+    }
+  }
+  return res.status(404).send('index.html not found');
 });
 
 app.get('/api/health', (_req, res) => {
@@ -936,7 +950,7 @@ app.use((err, req, res, _next) => {
   return res.status(500).json({ error: err?.message || 'Internal server error.' });
 });
 
-if (require.main === module) {
+if (!IS_VERCEL && require.main === module) {
   if (!EXECUTABLE) {
     console.warn(
       '\n[WARNING] huffman_project executable was not found next to server.js.\n' +
@@ -948,4 +962,6 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, STAGE_DIR };
+module.exports = app;
+module.exports.app = app;
+module.exports.STAGE_DIR = STAGE_DIR;

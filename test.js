@@ -1,8 +1,8 @@
 const assert = require('assert');
 const http = require('http');
 const AdmZip = require('adm-zip');
-const { app } = require('./server');
-const vercelApp = require('./api/index');
+const serverExport = require('./server');
+const { app } = serverExport;
 const huffmanCodec = require('./huffman-codec');
 
 function buildMinimalPdf() {
@@ -130,8 +130,9 @@ async function runTests() {
     assert.strictEqual(emptyRes.status, 400);
     console.log('4. Empty file rejection OK');
 
-    // 5. Vercel serverless readiness: api/index.js export, pure-JS codec & stateless Base64 roundtrip
-    assert.strictEqual(vercelApp, app, 'api/index.js must export the Express app');
+    // 5. Vercel zero-config Express export, pure-JS codec & stateless Base64 roundtrip
+    assert.strictEqual(typeof serverExport, 'function', 'server.js default export must be callable Express app for Vercel');
+    assert.strictEqual(serverExport, app);
     const rawSample = Buffer.from('Vercel Serverless Huffman Parity Check 0123456789\n'.repeat(15));
     const jsEncoded = huffmanCodec.compressBuffer(rawSample, 'parity.txt');
     const jsDecoded = huffmanCodec.decompressBuffer(jsEncoded.buffer);

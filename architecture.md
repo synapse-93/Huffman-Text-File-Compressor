@@ -6,7 +6,7 @@
 Browser (index.html — Split Workbench, Light/Dark Theme)
   │  Single file (document / image / source code / binary) OR recursive folder traversal
   ▼
-Node.js + Express Bridge (server.js / api/index.js on Vercel)
+Node.js + Express Bridge (server.js)
   │  If folder: packs files + empty dirs into lossless HUFDIR1 byte stream
   │  Inspects PDF pages, PPTX slides, DOCX parts, image dimensions, or code lines
   │  Uses compiled C binary locally (options 1, 2, 3, 5) or huffman-codec.js on Vercel

@@ -56,9 +56,9 @@ npm test
 
 ### 5. Deploy to Vercel
 
-The repository includes `vercel.json`, `api/index.js`, and a pure Node.js Huffman fallback codec (`huffman-codec.js`) so the studio runs cleanly on Vercel Serverless Functions without requiring `gcc` or native binaries:
+The repository uses Vercel's zero-config Express support (`module.exports = app` in `server.js`) paired with a pure Node.js Huffman fallback codec (`huffman-codec.js`), so the studio runs cleanly on Vercel Serverless Functions without `gcc` or native binaries:
 
-- Static `index.html` is served from Vercel CDN; `/api/*` requests rewrite cleanly to `api/index.js`.
+- `server.js` serves `index.html` and `/api/*` through a single serverless Express entrypoint (`module.exports = app`) without calling `app.listen()` in serverless execution.
 - On Vercel (`VERCEL=1`), `/api/compress` and `/api/decompress` return outputs via stateless Base64 payloads converted into browser `Blob` downloads (`3 MB` raw upload limit to fit Vercel's `4.5 MB` serverless payload ceiling), while local runs use the C99 binary (`50 MB` limit).
 
 ```bash
@@ -78,10 +78,9 @@ npx vercel
 
 ## Repository Structure
 
-- `server.js` — Node.js Express server, C99/JS codec router, `HUFDIR1` folder bundler/unpacker, metadata inspector, and download job registry
+- `server.js` — Node.js Express server (`module.exports = app` for Vercel zero-config), C99/JS codec router, `HUFDIR1` folder bundler/unpacker, metadata inspector, and download job registry
 - `huffman-codec.js` — Pure-JS Min-Heap Huffman codec compatible with C99 `.huf` archives (supports both 32-bit and 64-bit LP64 headers)
-- `api/index.js` — Vercel serverless entry exporting the Express app
-- `vercel.json` & `.vercelignore` — Vercel rewrite rules (`/api/*` to `/api/index`) and serverless bundle exclusions
+- `vercel.json` & `.vercelignore` — Vercel configuration and serverless bundle exclusions
 - `package.json` — npm dependencies (`express`, `multer`, `adm-zip`) and scripts (`start`, `dev`, `test`)
 - `test.js` — End-to-end integration tests for `.py`, `.c`, `.cpp`, `.js`, `.bmp`, `.pdf`, `.docx`, `.pptx`, folders, empty-file validation, and Vercel stateless/codec parity
 - `main.c` — Interactive C CLI menu & session controller
