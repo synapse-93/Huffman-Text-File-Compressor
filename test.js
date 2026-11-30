@@ -2,6 +2,8 @@ const assert = require('assert');
 const http = require('http');
 const AdmZip = require('adm-zip');
 const { app } = require('./server');
+const vercelApp = require('./api/index');
+const huffmanCodec = require('./huffman-codec');
 
 function buildMinimalPdf() {
   return Buffer.from(
@@ -127,6 +129,38 @@ async function runTests() {
     const emptyRes = await fetch(`${base}/api/compress`, { method: 'POST', body: emptyFd });
     assert.strictEqual(emptyRes.status, 400);
     console.log('4. Empty file rejection OK');
+
+    // 5. Vercel serverless readiness: api/index.js export, pure-JS codec & stateless Base64 roundtrip
+    assert.strictEqual(vercelApp, app, 'api/index.js must export the Express app');
+    const rawSample = Buffer.from('Vercel Serverless Huffman Parity Check 0123456789\n'.repeat(15));
+    const jsEncoded = huffmanCodec.compressBuffer(rawSample, 'parity.txt');
+    const jsDecoded = huffmanCodec.decompressBuffer(jsEncoded.buffer);
+    assert.strictEqual(Buffer.compare(jsDecoded.buffer, rawSample), 0, 'JS codec roundtrip mismatch');
+
+    // Cross-compatibility: C99 endpoint decompresses JS-encoded .huf
+    const crossFd = new FormData();
+    crossFd.append('file', new Blob([jsEncoded.buffer]), 'parity.txt.huf');
+    const crossDecRes = await fetch(`${base}/api/decompress?stateless=1`, { method: 'POST', body: crossFd });
+    assert.strictEqual(crossDecRes.status, 200);
+    const crossDecJson = await crossDecRes.json();
+    assert.ok(crossDecJson.downloadDataBase64, 'Stateless mode must return downloadDataBase64');
+    assert.strictEqual(Buffer.compare(Buffer.from(crossDecJson.downloadDataBase64, 'base64'), rawSample), 0);
+
+    // Stateless compress check (?stateless=1 matches Vercel behavior)
+    const slFd = new FormData();
+    slFd.append('file', new Blob([rawSample]), 'parity.txt');
+    const slCompRes = await fetch(`${base}/api/compress?stateless=1`, { method: 'POST', body: slFd });
+    assert.strictEqual(slCompRes.status, 200);
+    const slCompJson = await slCompRes.json();
+    assert.ok(slCompJson.downloadDataBase64, 'Stateless compress must return downloadDataBase64');
+    const backFromStateless = huffmanCodec.decompressBuffer(Buffer.from(slCompJson.downloadDataBase64, 'base64'));
+    assert.strictEqual(Buffer.compare(backFromStateless.buffer, rawSample), 0);
+
+    // Single-symbol edge case in JS codec
+    const monoRaw = Buffer.from('aaaaaaaaaaaa');
+    const monoEnc = huffmanCodec.compressBuffer(monoRaw, 'mono.txt');
+    assert.strictEqual(Buffer.compare(huffmanCodec.decompressBuffer(monoEnc.buffer).buffer, monoRaw), 0);
+    console.log('5. Vercel serverless, stateless Base64 & JS codec cross-compat OK');
   } finally {
     server.close();
   }

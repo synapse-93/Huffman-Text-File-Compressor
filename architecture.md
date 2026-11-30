@@ -6,16 +6,16 @@
 Browser (index.html — Split Workbench, Light/Dark Theme)
   │  Single file (document / image / source code / binary) OR recursive folder traversal
   ▼
-Node.js + Express Bridge (server.js)
+Node.js + Express Bridge (server.js / api/index.js on Vercel)
   │  If folder: packs files + empty dirs into lossless HUFDIR1 byte stream
   │  Inspects PDF pages, PPTX slides, DOCX parts, image dimensions, or code lines
-  │  Spawns compiled C binary via stdin/stdout (menu options 1, 2, 3, 5)
+  │  Uses compiled C binary locally (options 1, 2, 3, 5) or huffman-codec.js on Vercel
   ▼
-C Huffman Core (huffman_project / huffman_project.exe)
+Huffman Core (huffman_project locally / huffman-codec.js in Vercel Serverless)
   │  Byte tally [0..255] -> MinHeap -> HuffmanTree -> O(1) LUT bit-packed .huf
   ▼
 Node.js + Express Bridge (server.js)
-  │  Parses code table & stats, computes Shannon entropy H(X), registers job
+  │  Parses code table & stats, computes Shannon entropy H(X), returns job or Base64 blob
   │  On decompress: detects HUFDIR1 stream and packages restored files into .zip
   ▼
 Browser (index.html)

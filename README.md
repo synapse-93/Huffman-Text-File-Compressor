@@ -54,22 +54,36 @@ Open `http://127.0.0.1:5000` in your browser.
 npm test
 ```
 
+### 5. Deploy to Vercel
+
+The repository includes `vercel.json`, `api/index.js`, and a pure Node.js Huffman fallback codec (`huffman-codec.js`) so the studio runs cleanly on Vercel Serverless Functions without requiring `gcc` or native binaries:
+
+- Static `index.html` is served from Vercel CDN; `/api/*` requests rewrite cleanly to `api/index.js`.
+- On Vercel (`VERCEL=1`), `/api/compress` and `/api/decompress` return outputs via stateless Base64 payloads converted into browser `Blob` downloads (`3 MB` raw upload limit to fit Vercel's `4.5 MB` serverless payload ceiling), while local runs use the C99 binary (`50 MB` limit).
+
+```bash
+npx vercel
+```
+
 ## API Overview
 
 | Endpoint | Method | Description |
 |---|---|---|
 | `/` | `GET` | Serves `index.html` |
-| `/api/health` | `GET` | Reports C executable readiness, Node.js runtime, platform, and upload limit |
-| `/api/analyze` | `POST` | Runs C option `1` (file analysis & Shannon entropy estimate) |
-| `/api/compress` | `POST` | Compresses a file (`file`) or folder (`files[]` + `paths[]`), returning JSON stats, document/image/code metadata, and `/api/download/<jobId>` |
+| `/api/health` | `GET` | Reports active engine (`c99` or `js-huffman`), runtime, and upload limit |
+| `/api/analyze` | `POST` | Runs file frequency analysis & Shannon entropy estimate |
+| `/api/compress` | `POST` | Compresses a file (`file`) or folder (`files[]` + `paths[]`), returning JSON stats, document/image/code metadata, and `/api/download/<jobId>` (or stateless Base64 on Vercel) |
 | `/api/decompress` | `POST` | Decompresses `.huf` archives; unpacks `HUFDIR1` folder streams to `.zip` |
-| `/api/download/:jobId` | `GET` | Streams the produced `.huf`, restored file, or restored `.zip` |
+| `/api/download/:jobId` | `GET` | Streams the produced `.huf`, restored file, or restored `.zip` (local persistent server) |
 
 ## Repository Structure
 
-- `server.js` — Node.js Express server, `HUFDIR1` folder bundler/unpacker, PDF/DOCX/PPTX/image/code metadata inspector, and download job registry
+- `server.js` — Node.js Express server, C99/JS codec router, `HUFDIR1` folder bundler/unpacker, metadata inspector, and download job registry
+- `huffman-codec.js` — Pure-JS Min-Heap Huffman codec compatible with C99 `.huf` archives (supports both 32-bit and 64-bit LP64 headers)
+- `api/index.js` — Vercel serverless entry exporting the Express app
+- `vercel.json` & `.vercelignore` — Vercel rewrite rules (`/api/*` to `/api/index`) and serverless bundle exclusions
 - `package.json` — npm dependencies (`express`, `multer`, `adm-zip`) and scripts (`start`, `dev`, `test`)
-- `test.js` — End-to-end integration tests for `.py`, `.c`, `.cpp`, `.js`, `.bmp`, `.pdf`, `.docx`, `.pptx`, folders, and empty-file validation
+- `test.js` — End-to-end integration tests for `.py`, `.c`, `.cpp`, `.js`, `.bmp`, `.pdf`, `.docx`, `.pptx`, folders, empty-file validation, and Vercel stateless/codec parity
 - `main.c` — Interactive C CLI menu & session controller
 - `huffman.h` / `huffman.c` — Min-heap priority queue, tree builder, code generator
 - `compression.h` / `compression.c` — `.huf` binary format, $O(1)$ code lookup encoding, bit-stream decoder

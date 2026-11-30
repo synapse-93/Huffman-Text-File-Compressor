@@ -2,14 +2,15 @@
 
 ## Core Principle
 
-This project preserves the C99 Huffman Compression System (`main.c`, `huffman.c`, `compression.c`, `file_handler.c`) as the authoritative compression and decompression engine. All web compression and decompression runs invoke the compiled `huffman_project` binary rather than re-implementing Huffman encoding in JavaScript.
+This project preserves the C99 Huffman Compression System (`main.c`, `huffman.c`, `compression.c`, `file_handler.c`) as the primary local engine, paired with a binary-compatible pure-Node.js fallback (`huffman-codec.js`) and stateless Vercel serverless routing (`vercel.json`, `api/index.js`) so the application deploys cleanly to Vercel without native compilation.
 
 ---
 
 ## Key Engineering Decisions
 
-### 1. Migration from Python/Flask (`app.py`) to Node.js/npm (`server.js`)
+### 1. Migration from Python/Flask (`app.py`) to Node.js/npm (`server.js`) & Vercel Serverless (`api/index.js`)
 - `app.py` was replaced with `server.js` + `package.json` (`express`, `multer`, `adm-zip`) so anyone can start and test the web app reliably via `npm install`, `npm start`, and `npm test` without Python virtual-environment or multi-interpreter `ModuleNotFoundError` issues.
+- `vercel.json` routes `/api/(.*)` to `api/index.js` while serving `index.html` from Vercel's static CDN. On Vercel (`VERCEL=1`), `server.js` switches to `huffman-codec.js` (supporting both 32-bit LLP64 and 64-bit LP64 `.huf` archives), enforces a `3 MB` raw upload ceiling for serverless payload bounds, and returns `downloadDataBase64` so downloads never depend on shared lambda memory or `/tmp` state.
 - The `HUFDIR1` binary folder format and all `/api/*` JSON contracts remain 100% compatible.
 
 ### 2. $O(1)$ Lookup Table Optimization in `compression.c`

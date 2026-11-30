@@ -1175,14 +1175,31 @@
     el.className = `feedback-msg ${kind}`.trim();
   }
 
-  function setDownloadButton(url, filename, label) {
+  let downloadBlobUrl = null;
+  function base64ToBlobUrl(b64, mimetype) {
+    const raw = atob(b64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: mimetype || 'application/octet-stream' }));
+  }
+
+  function setDownloadButton(url, filename, label, base64Data = null, mimetype = 'application/octet-stream') {
     const btn = $('downloadActionBtn');
-    if (!url) {
+    if (downloadBlobUrl) {
+      URL.revokeObjectURL(downloadBlobUrl);
+      downloadBlobUrl = null;
+    }
+    if (!url && !base64Data) {
       btn.style.display = 'none';
       btn.removeAttribute('href');
       return;
     }
-    btn.href = url;
+    if (base64Data) {
+      downloadBlobUrl = base64ToBlobUrl(base64Data, mimetype);
+      btn.href = downloadBlobUrl;
+    } else {
+      btn.href = url;
+    }
     btn.download = filename;
     btn.textContent = label;
     btn.style.display = 'inline-flex';
@@ -1257,6 +1274,9 @@
       if (data.executableFound) {
         pill.className = 'engine-status ok';
         txt.textContent = 'C99 Ready';
+      } else if (data.codecAvailable) {
+        pill.className = 'engine-status ok';
+        txt.textContent = data.vercel ? 'Cloud Ready' : 'JS Codec Ready';
       } else {
         pill.className = 'engine-status bad';
         txt.textContent = 'Engine Missing';
@@ -1572,7 +1592,7 @@
           ? `Restored folder ${info.folderName}/ (${info.fileCount} files, ${formatBytes(info.rawBytes)})`
           : `Restored ${data.downloadFilename} (${formatBytes(info.restoredSizeBytes)} bit-exact)`;
         setFeedback(msg, 'ok');
-        setDownloadButton(data.downloadUrl, data.downloadFilename, info.isFolder ? 'Save .zip' : 'Save Restored');
+        setDownloadButton(data.downloadUrl, data.downloadFilename, info.isFolder ? 'Save .zip' : 'Save Restored', data.downloadDataBase64, data.downloadMimetype);
 
         if (info.isFolder && info.files) {
           renderRestoredFolderTable(info);
@@ -1603,7 +1623,7 @@
           ? `Compressed ${data.downloadFilename}: saved ${stats.spaceSaving.toFixed(1)}% payload`
           : `Encoded ${data.downloadFilename} (${formatBytes(stats.totalFileBytes)} incl. header)`;
         setFeedback(msg, 'ok');
-        setDownloadButton(data.downloadUrl, data.downloadFilename, 'Save .huf');
+        setDownloadButton(data.downloadUrl, data.downloadFilename, 'Save .huf', data.downloadDataBase64, data.downloadMimetype);
 
         renderAllStats(stats);
       }

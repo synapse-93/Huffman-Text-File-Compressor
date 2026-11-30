@@ -23,10 +23,12 @@ const path = require('path');
 const AdmZip = require('adm-zip');
 const express = require('express');
 const multer = require('multer');
+const huffmanCodec = require('./huffman-codec');
 
 const BASE_DIR = __dirname;
 const PORT = Number(process.env.PORT) || 5000;
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB raw input limit
+const IS_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+const MAX_FILE_SIZE = IS_VERCEL ? 3 * 1024 * 1024 : 50 * 1024 * 1024;
 const SUBPROCESS_TIMEOUT_MS = 60_000;
 const JOB_TTL_MS = 15 * 60 * 1000;
 const MAX_ACTIVE_JOBS = 40;
@@ -42,6 +44,7 @@ const JOBS = new Map(); // jobId -> { tmpDir, filePath, filename, mimetype, crea
 // ---------------------------------------------------------------------------
 
 function findExecutable() {
+  if (IS_VERCEL) return null;
   const candidates = process.platform === 'win32'
     ? ['huffman_project.exe', 'huffman_project', 'a.out']
     : ['huffman_project', 'a.out', 'huffman_project.exe'];
@@ -589,11 +592,14 @@ app.get('/', (_req, res) => {
 
 app.get('/api/health', (_req, res) => {
   res.json({
-    status: EXECUTABLE ? 'ok' : 'missing_executable',
+    status: 'ok',
     executableFound: Boolean(EXECUTABLE),
+    codecAvailable: true,
+    engine: EXECUTABLE ? 'c99' : 'js-huffman',
+    vercel: IS_VERCEL,
     platform: process.platform,
     runtime: `Node.js ${process.version}`,
-    maxUploadMB: MAX_FILE_SIZE / (1024 * 1024),
+    maxUploadMB: Number((MAX_FILE_SIZE / (1024 * 1024)).toFixed(1)),
   });
 });
 
@@ -616,14 +622,19 @@ app.post('/api/analyze', upload.single('file'), async (req, res) => {
     const srcPath = path.join(tmpDir, `input${safeSuffix(req.file.originalname)}`);
     fs.copyFileSync(req.file.path, srcPath);
 
-    const { stdout } = await runHuffman(['', '1', srcPath, '']);
-    const err = firstError(stdout);
-    if (err) {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-      return res.status(500).json({ error: err });
+    let analysis;
+    if (EXECUTABLE) {
+      const { stdout } = await runHuffman(['', '1', srcPath, '']);
+      const err = firstError(stdout);
+      if (err) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        return res.status(500).json({ error: err });
+      }
+      analysis = parseFileAnalysis(stdout);
+    } else {
+      analysis = huffmanCodec.analyzeBuffer(fs.readFileSync(srcPath));
     }
 
-    const analysis = parseFileAnalysis(stdout);
     analysis.originalFilename = req.file.originalname;
     analysis.originalSize = req.file.size;
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -698,24 +709,43 @@ app.post(
       }
 
       const dstPath = path.join(tmpDir, 'output.huf');
-      const { stdout, stderr } = await runHuffman(['', '2', srcPath, dstPath, '', '5', '']);
+      let stats;
+      let codes;
+      let uniqueChars;
+      let avgLen;
+      let shannonEntropy;
+      let outBuf = null;
 
-      const err = firstError(stdout) || firstError(stderr);
-      if (err) {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-        return res.status(500).json({ error: err });
+      if (EXECUTABLE) {
+        const { stdout, stderr } = await runHuffman(['', '2', srcPath, dstPath, '', '5', '']);
+        const err = firstError(stdout) || firstError(stderr);
+        if (err) {
+          fs.rmSync(tmpDir, { recursive: true, force: true });
+          return res.status(500).json({ error: err });
+        }
+        if (!fs.existsSync(dstPath)) {
+          fs.rmSync(tmpDir, { recursive: true, force: true });
+          return res.status(500).json({ error: 'Compression finished but no output file was produced.' });
+        }
+        stats = parseCompressionStats(stdout);
+        ({ codes, uniqueChars, avgLen, shannonEntropy } = parseHuffmanCodes(stdout));
+      } else {
+        const encoded = huffmanCodec.compressBuffer(fs.readFileSync(srcPath), displayName);
+        outBuf = encoded.buffer;
+        stats = encoded.stats;
+        codes = encoded.stats.codes;
+        uniqueChars = encoded.stats.uniqueChars;
+        avgLen = encoded.stats.avgLen;
+        shannonEntropy = encoded.stats.shannonEntropy;
+        delete encoded.stats.codes;
+        delete encoded.stats.uniqueChars;
+        delete encoded.stats.avgLen;
+        if (!IS_VERCEL) fs.writeFileSync(dstPath, outBuf);
       }
-      if (!fs.existsSync(dstPath)) {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-        return res.status(500).json({ error: 'Compression finished but no output file was produced.' });
-      }
-
-      const stats = parseCompressionStats(stdout);
-      const { codes, uniqueChars, avgLen, shannonEntropy } = parseHuffmanCodes(stdout);
 
       const containerBytes = stats.originalBytes || fs.statSync(srcPath).size;
       const payloadBytes = stats.compressedBytes;
-      const totalHufBytes = stats.totalFileBytes || fs.statSync(dstPath).size;
+      const totalHufBytes = stats.totalFileBytes || (outBuf ? outBuf.length : fs.statSync(dstPath).size);
       const overheadBytes = Math.max(0, totalHufBytes - payloadBytes);
       const netSaving = rawInputBytes > 0 ? (1 - totalHufBytes / rawInputBytes) * 100 : 0;
 
@@ -734,8 +764,23 @@ app.post(
         originalFilename: displayName,
         isFolder,
         folderManifest,
+        engine: EXECUTABLE ? 'c99' : 'js-huffman',
         ...fileMeta,
       });
+
+      const stateless = IS_VERCEL || req.query.stateless === '1';
+      if (stateless) {
+        if (!outBuf) outBuf = fs.readFileSync(dstPath);
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        return res.json({
+          jobId: null,
+          downloadUrl: null,
+          downloadDataBase64: outBuf.toString('base64'),
+          downloadMimetype: 'application/octet-stream',
+          downloadFilename: downloadName,
+          stats,
+        });
+      }
 
       const jobId = registerJob(tmpDir, dstPath, downloadName);
       return res.json({
@@ -778,23 +823,34 @@ app.post('/api/decompress', upload.single('file'), async (req, res) => {
     }
 
     const dstPath = path.join(tmpDir, 'restored.output');
-    const { stdout, stderr } = await runHuffman(['', '3', srcPath, dstPath, '']);
+    let result;
 
-    const err = firstError(stdout) || firstError(stderr);
-    if (err) {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-      return res.status(400).json({ error: err });
-    }
-    if (!fs.existsSync(dstPath)) {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-      return res.status(400).json({
-        error: 'Decompression finished without output. Ensure this is a valid .huf archive.',
-      });
-    }
-
-    const result = parseDecompressionResult(stdout);
-    if (!result.restoredSizeBytes) {
-      result.restoredSizeBytes = fs.statSync(dstPath).size;
+    if (EXECUTABLE) {
+      const { stdout, stderr } = await runHuffman(['', '3', srcPath, dstPath, '']);
+      const err = firstError(stdout) || firstError(stderr);
+      if (err) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        return res.status(400).json({ error: err });
+      }
+      if (!fs.existsSync(dstPath)) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        return res.status(400).json({
+          error: 'Decompression finished without output. Ensure this is a valid .huf archive.',
+        });
+      }
+      result = parseDecompressionResult(stdout);
+      if (!result.restoredSizeBytes) {
+        result.restoredSizeBytes = fs.statSync(dstPath).size;
+      }
+    } else {
+      try {
+        const decoded = huffmanCodec.decompressBuffer(fs.readFileSync(srcPath));
+        fs.writeFileSync(dstPath, decoded.buffer);
+        result = { restoredSizeBytes: decoded.restoredSizeBytes };
+      } catch (decErr) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        return res.status(400).json({ error: decErr.message || 'Invalid .huf archive.' });
+      }
     }
 
     const zipPath = path.join(tmpDir, `${baseName}.zip`);
@@ -823,6 +879,20 @@ app.post('/api/decompress', upload.single('file'), async (req, res) => {
       Object.assign(result, {
         isFolder: false,
         restoredFilename: downloadName,
+      });
+    }
+
+    const stateless = IS_VERCEL || req.query.stateless === '1';
+    if (stateless) {
+      const outBuf = fs.readFileSync(downloadPath);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      return res.json({
+        jobId: null,
+        downloadUrl: null,
+        downloadDataBase64: outBuf.toString('base64'),
+        downloadMimetype: mimetype,
+        downloadFilename: downloadName,
+        result,
       });
     }
 
